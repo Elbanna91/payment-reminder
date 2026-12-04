@@ -22,8 +22,8 @@ using WF = System.Windows.Forms;
 
 [assembly: AssemblyTitle("Payment Reminder")]
 [assembly: AssemblyProduct("Payment Reminder")]
-[assembly: AssemblyVersion("3.1.0.0")]
-[assembly: AssemblyFileVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 
 namespace PaymentReminder
 {

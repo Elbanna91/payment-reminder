@@ -41,6 +41,7 @@ namespace PaymentReminder
             Build();
         }
         protected abstract void Build();
+        public void ScrollTop() { Scroll.ScrollToTop(); }
         public virtual bool AutoRefresh { get { return true; } }
 
         protected T In<T>(T e) where T : UIElement { return In(e, 70); }
@@ -645,7 +646,7 @@ namespace PaymentReminder
             var note = U.M(U.Wrap(L.T("بياناتك متخزنة على جهازك بس، في: ", "Your data is stored only on this computer, in: ") + Store.Dir, 12.5, Th.Dim), 0, 12, 0, 0);
             Add(In(Box(L.T("البيانات", "Data"), row, note)));
 
-            Add(In(U.M(U.T(L.T("مواعيد الدفع — الإصدار 3.1", "Payment Reminder — version 3.1"), 12.5, Th.Dim), 4, 6, 0, 0)));
+            Add(In(U.M(U.T(L.T("مواعيد الدفع — الإصدار 3.2", "Payment Reminder — version 3.2"), 12.5, Th.Dim), 4, 6, 0, 0)));
         }
 
         void Export()
@@ -694,26 +695,33 @@ namespace PaymentReminder
             var items = Store.Data.History.OrderByDescending(x => x.PaidAt).Take(300).ToList();
             if (items.Count == 0) { Add(In(Empty(L.T("لسه مفيش مدفوعات متسجلة. لما تدوس \"تم الدفع\" على أي اشتراك هيظهر هنا.", "No payments recorded yet. When you click \"Paid\" on a subscription it shows up here.")))); return; }
 
+            Add(PayHead());
+            foreach (var p in items) Add(In(PayRow(p), 40));
+        }
+
+        public static Grid PayHead()
+        {
             var head = Grid4(U.T(L.T("الاشتراك", "Subscription"), 12.5, Th.Dim), U.T(L.T("المبلغ", "Amount"), 12.5, Th.Dim), U.T(L.T("كان مستحق", "Was due"), 12.5, Th.Dim), U.T(L.T("اتدفع", "Paid on"), 12.5, Th.Dim));
             head.Margin = new Thickness(18, 0, 18, 8);
-            Add(head);
-            foreach (var p in items)
-            {
-                DateTime due = D.Parse(p.DueDate), paid = D.Parse(p.PaidAt);
-                var sub = Store.Data.Subs.FirstOrDefault(x => x.Id == p.SubId);
-                var grp = sub != null ? Store.GroupOf(sub) : null;
-                var name = U.Col(U.Ell(U.T(p.Name, 14.5, Th.Text, FontWeights.SemiBold)));
-                if (grp != null) name.Children.Add(U.Ell(U.T(Store.PathOf(grp), 12, Th.Dim)));
-                UIElement paidEl = p.Auto
-                    ? (UIElement)new Border { Background = Th.B(Th.AutoChip), CornerRadius = new CornerRadius(99), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, Child = U.T(L.T("تجديد تلقائي", "Auto-renewed"), 12, Th.Auto) }
-                    : U.T(paid == DateTime.MinValue ? "" : D.Short(paid), 13.5, Th.SoftText);
-                var row = Grid4(name, U.T(D.Money(p.Amount, p.Currency), 14.5, Th.Text, FontWeights.SemiBold),
-                                U.T(due == DateTime.MinValue ? "" : D.Short(due), 13.5, Th.Muted), paidEl);
-                var c = U.Card(12, new Thickness(18, 11, 18, 11), false);
-                c.Margin = new Thickness(0, 0, 0, 8);
-                c.Child = row;
-                Add(In(c, 40));
-            }
+            return head;
+        }
+
+        public static Border PayRow(Payment p)
+        {
+            DateTime due = D.Parse(p.DueDate), paid = D.Parse(p.PaidAt);
+            var sub = Store.Data.Subs.FirstOrDefault(x => x.Id == p.SubId);
+            var grp = sub != null ? Store.GroupOf(sub) : null;
+            var name = U.Col(U.Ell(U.T(p.Name, 14.5, Th.Text, FontWeights.SemiBold)));
+            if (grp != null) name.Children.Add(U.Ell(U.T(Store.PathOf(grp), 12, Th.Dim)));
+            UIElement paidEl = p.Auto
+                ? (UIElement)new Border { Background = Th.B(Th.AutoChip), CornerRadius = new CornerRadius(99), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, Child = U.T(L.T("تجديد تلقائي", "Auto-renewed"), 12, Th.Auto) }
+                : U.T(paid == DateTime.MinValue ? "" : D.Short(paid), 13.5, Th.SoftText);
+            var row = Grid4(name, U.T(D.Money(p.Amount, p.Currency), 14.5, Th.Text, FontWeights.SemiBold),
+                            U.T(due == DateTime.MinValue ? "" : D.Short(due), 13.5, Th.Muted), paidEl);
+            var c = U.Card(12, new Thickness(18, 11, 18, 11), false);
+            c.Margin = new Thickness(0, 0, 0, 8);
+            c.Child = row;
+            return c;
         }
 
         static Grid Grid4(UIElement a, UIElement b, UIElement c, UIElement d)
@@ -722,6 +730,132 @@ namespace PaymentReminder
             foreach (var e in new[] { a, b, c, d }) ((FrameworkElement)e).VerticalAlignment = VerticalAlignment.Center;
             U.At(g, a, 0); U.At(g, b, 1); U.At(g, c, 2); U.At(g, d, 3);
             return g;
+        }
+    }
+
+    // ===================================================================== Search
+    static class Finder
+    {
+        // Lower-case, drop Arabic diacritics/tatweel, unify alef/yaa/taa-marbuta forms, Arabic digits -> Latin.
+        public static string Norm(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new System.Text.StringBuilder(s.Length);
+            foreach (char ch in s.ToLowerInvariant())
+            {
+                char c = ch;
+                if ((c >= 'ً' && c <= 'ْ') || c == 'ـ' || c == 'ٰ') continue;
+                if (c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ') c = 'ا';
+                else if (c == 'ة') c = 'ه';
+                else if (c == 'ى' || c == 'ئ') c = 'ي';
+                else if (c == 'ؤ') c = 'و';
+                else if (c >= '٠' && c <= '٩') c = (char)('0' + (c - '٠'));
+                else if (c >= '۰' && c <= '۹') c = (char)('0' + (c - '۰'));
+                else if (c == '٫' || c == '٫') c = '.';
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        public static string[] Tokens(string q)
+        {
+            return Norm(q).Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        static bool All(string hay, string[] toks)
+        {
+            foreach (var t in toks) if (hay.IndexOf(t, StringComparison.Ordinal) < 0) return false;
+            return toks.Length > 0;
+        }
+
+        static string Cur(string c)
+        {
+            bool en = L.En;
+            L.En = true; string e = D.CurName(c); L.En = false; string a = D.CurName(c); L.En = en;
+            return c + " " + e + " " + a;
+        }
+
+        static string Amt(decimal v)
+        {
+            return v.ToString("0.########", CultureInfo.InvariantCulture) + " " + v.ToString("#,0.########", CultureInfo.InvariantCulture);
+        }
+
+        public static bool Match(Subscription s, string[] toks)
+        {
+            var g = Store.GroupOf(s);
+            string hay = Norm(s.Name + " " + s.Notes + " " + (g != null ? Store.PathOf(g) : "") + " " + Amt(s.Amount) + " " + Cur(s.Currency) + " " + D.CycleName(s));
+            return All(hay, toks);
+        }
+
+        public static bool Match(Group g, string[] toks) { return All(Norm(Store.PathOf(g)), toks); }
+
+        public static bool Match(Payment p, string[] toks)
+        {
+            return All(Norm(p.Name + " " + Amt(p.Amount) + " " + Cur(p.Currency)), toks);
+        }
+    }
+
+    class SearchPage : PageBase
+    {
+        public string Query;
+        public SearchPage(string q) : base(0) { Query = q ?? ""; NavKey = "search"; }
+
+        protected override void Build()
+        {
+            DateTime now = DateTime.Now;
+            var toks = Finder.Tokens(Query);
+            var groups = Store.Data.Groups.Where(g => Finder.Match(g, toks)).OrderBy(g => Store.PathOf(g)).ToList();
+            var subs = Store.Data.Subs.Where(s => s.Active && Finder.Match(s, toks)).OrderBy(s => s.Due).ToList();
+            var pays = Store.Data.History.Where(p => Finder.Match(p, toks)).OrderByDescending(p => p.PaidAt).ToList();
+            int total = groups.Count + subs.Count;
+
+            string sub = total == 0 && pays.Count == 0
+                ? L.T("مفيش نتايج", "No results")
+                : (subs.Count > 0 ? D.SubsText(subs.Count) : "") +
+                  (groups.Count > 0 ? (subs.Count > 0 ? " • " : "") + D.GroupsText(groups.Count) : "") +
+                  (pays.Count > 0 ? (total > 0 ? " • " : "") + pays.Count + L.T(" في سجل المدفوعات", " in payment history") : "");
+            Add(Header(L.T("بحث", "Search"), "“" + Query.Trim() + "”", sub));
+
+            if (total == 0 && pays.Count == 0)
+            {
+                Add(In(Empty(L.T("مفيش حاجة بالاسم ده. جرّب كلمة تانية، أو جزء من الاسم، أو المبلغ.",
+                                 "Nothing matches. Try another word, part of a name, or an amount."))));
+                return;
+            }
+
+            if (groups.Count > 0)
+            {
+                Add(U.M(U.T(L.T("الجروبات", "Groups"), 14, Th.Muted2, FontWeights.SemiBold), 0, 0, 0, 10));
+                var wp = new WrapPanel { Margin = new Thickness(0, 0, 0, 22) };
+                foreach (var g in groups)
+                {
+                    var gs = Store.SubsIn(g, g.ParentId == null);
+                    var c = U.Card(14, new Thickness(18, 14, 18, 14), true);
+                    c.Width = 250; c.Margin = new Thickness(0, 0, 14, 14); c.Cursor = Cursors.Hand;
+                    var nm = U.Row(U.M(U.Dot(Th.Hex(Store.ColorOf(g)), 10), 0, 0, 9, 0), U.Ell(U.T(Store.PathOf(g), 15, Th.Text, FontWeights.SemiBold)));
+                    var kt = string.Join(" + ", D.Totals(gs));
+                    c.Child = U.Col(nm, U.M(U.Ell(U.T(D.SubsText(gs.Count) + (kt != "" ? " • " + kt : ""), 13, Th.Muted2)), 19, 4, 0, 0));
+                    string gid = g.Id;
+                    c.MouseLeftButtonUp += (a, e) => Ctl.I.OpenGroup(gid);
+                    wp.Children.Add(In(c));
+                }
+                Add(wp);
+            }
+
+            if (subs.Count > 0)
+            {
+                Add(Section(L.T("الاشتراكات", "Subscriptions")));
+                foreach (var s in subs) Add(In(Cards.Sub(s, now, true, Animate)));
+            }
+
+            if (pays.Count > 0)
+            {
+                var sec = Section(L.T("في سجل المدفوعات", "In payment history"));
+                sec.Margin = new Thickness(0, subs.Count > 0 ? 18 : 0, 0, 14);
+                Add(sec);
+                Add(HistoryPage.PayHead());
+                foreach (var p in pays.Take(50)) Add(In(HistoryPage.PayRow(p), 40));
+            }
         }
     }
 }

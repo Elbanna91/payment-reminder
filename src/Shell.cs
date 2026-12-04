@@ -207,6 +207,8 @@ namespace PaymentReminder
         readonly Grid root, host, overlay, toastLayer;
         readonly StackPanel tree = new StackPanel();
         Btn navHome, navHistory, navSettings, eye;
+        TextBox searchBox;
+        bool searchQuiet;
         readonly List<PageBase> stack = new List<PageBase>();
         public PageBase Current;
         int modalSeq, toastSeq;
@@ -249,6 +251,7 @@ namespace PaymentReminder
             PreviewKeyDown += (a, e) =>
             {
                 if (e.Key == Key.Escape && ModalOpen) { CloseModal(); e.Handled = true; }
+                else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !ModalOpen) { FocusSearch(null); e.Handled = true; }
                 else if (e.Key == Key.Enter && ModalOpen && modalDefault != null && !(Keyboard.FocusedElement is TextBox)) { modalDefault.Fire(); e.Handled = true; }
             };
             GoHome();
@@ -311,6 +314,9 @@ namespace PaymentReminder
             navHome = Nav(Ico.Home, L.T("الرئيسية", "Home"), 15, () => GoHome());
             DockPanel.SetDock(navHome, Dock.Top);
             dock.Children.Add(navHome);
+            var search = BuildSearch();
+            DockPanel.SetDock(search, Dock.Top);
+            dock.Children.Add(search);
 
             var head = U.Cols("*", "auto", "auto");
             head.Margin = new Thickness(12, 20, 2, 8);
@@ -349,6 +355,46 @@ namespace PaymentReminder
             dock.Children.Add(sv);
             side.Child = dock;
             return side;
+        }
+
+        Grid BuildSearch()
+        {
+            var g = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            searchBox = new TextBox { FlowDirection = L.Dir, Height = 40, FontSize = 14, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(17, 0, 15, 0) };  // template applies padding twice
+            var ic = U.Icon(Ico.Search, 16, Th.Muted2, 2.2);
+            ic.HorizontalAlignment = HorizontalAlignment.Left; ic.VerticalAlignment = VerticalAlignment.Center;
+            ic.Margin = new Thickness(13, 0, 0, 0); ic.IsHitTestVisible = false;
+            var hint = U.T(L.T("بحث…  (Ctrl+F)", "Search…  (Ctrl+F)"), 14, Th.Dim);
+            hint.VerticalAlignment = VerticalAlignment.Center; hint.Margin = new Thickness(38, 0, 0, 0); hint.IsHitTestVisible = false;
+            var clear = U.IconBtn(Ico.Close, Th.Muted2, 11, L.T("مسح البحث", "Clear search"));
+            clear.Padding = new Thickness(7); clear.HorizontalAlignment = HorizontalAlignment.Right; clear.VerticalAlignment = VerticalAlignment.Center;
+            clear.Margin = new Thickness(0, 0, 5, 0); clear.Visibility = Visibility.Collapsed;
+            clear.Click += () => { searchBox.Text = ""; searchBox.Focus(); };
+            g.Children.Add(searchBox); g.Children.Add(ic); g.Children.Add(hint); g.Children.Add(clear);
+            searchBox.TextChanged += (a, e) =>
+            {
+                bool empty = searchBox.Text.Length == 0;
+                hint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+                clear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+                if (searchQuiet) return;
+                string q = searchBox.Text.Trim();
+                var sp = Current as SearchPage;
+                if (q.Length == 0) { if (sp != null) GoHome(); return; }
+                if (sp != null) { sp.Query = q; sp.Render(false); sp.ScrollTop(); }
+                else OpenSingle(new SearchPage(q));
+            };
+            searchBox.PreviewKeyDown += (a, e) =>
+            {
+                if (e.Key == Key.Escape && !ModalOpen) { searchBox.Text = ""; e.Handled = true; }
+            };
+            return g;
+        }
+
+        public void FocusSearch(string text)
+        {
+            if (text != null) searchBox.Text = text;
+            searchBox.Focus();
+            searchBox.SelectAll();
         }
 
         public void RefreshSidebar() { RefreshSidebar(false); }
@@ -488,6 +534,7 @@ namespace PaymentReminder
         // ---------------- navigation
         void Show(PageBase p)
         {
+            if (!(p is SearchPage) && searchBox != null && searchBox.Text.Length > 0) { searchQuiet = true; searchBox.Text = ""; searchQuiet = false; }
             host.Children.Clear();
             host.Children.Add(p);
             Current = p;
@@ -1081,6 +1128,12 @@ namespace PaymentReminder
             steps.Add(() => cap("10-settings"));
             steps.Add(() => ShowHistory());
             steps.Add(() => cap("11-history"));
+            steps.Add(() => Main.FocusSearch(Store.Data.Subs.First(x => x.Active).Name.Split(' ')[0]));
+            steps.Add(() => cap("11b-search"));
+            steps.Add(() => Main.FocusSearch("هتزنر"));
+            steps.Add(() => cap("11c-search-none"));
+            steps.Add(() => Main.FocusSearch("دولار"));
+            steps.Add(() => cap("11d-search-usd"));
             steps.Add(() => { Store.Data.Settings.Lang = "en"; ApplyLanguage(); });
             steps.Add(() => cap("12-en-settings"));
             steps.Add(() => Main.GoHome());
@@ -1091,6 +1144,8 @@ namespace PaymentReminder
             steps.Add(() => cap("15-en-pay"));
             steps.Add(() => { Main.CloseModal(); AddNew(phone.Id); });
             steps.Add(() => cap("16-en-new"));
+            steps.Add(() => Main.FocusSearch("hetz"));
+            steps.Add(() => cap("17-en-search"));
             steps.Add(() => { Main.Back(); Store.Data.Settings.Lang = "ar"; ApplyLanguage(); Store.Save(); });
             steps.Add(() =>
             {

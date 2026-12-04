@@ -62,6 +62,7 @@ namespace PaymentReminder
         public const string Calendar = "M 4,6 H 20 V 20 H 4 Z M 4,10 H 20 M 8,3 V 7 M 16,3 V 7";
         public const string Check = "M 5,12 L 10,17 L 19,7";
         public const string Close = "M 6,6 L 18,18 M 18,6 L 6,18";
+        public const string Search = "M 17,11 A 6,6 0 1 1 5,11 A 6,6 0 1 1 17,11 Z M 15.5,15.5 L 20,20";
         public const string Bell = "M 6,16 V 11 A 6,6 0 0 1 18,11 V 16 L 20,18 H 4 Z M 10,21 H 14";
     }
 
