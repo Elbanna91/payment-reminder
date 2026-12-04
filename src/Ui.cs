@@ -382,13 +382,18 @@ namespace PaymentReminder
             return new TextBox { Text = text ?? "", FlowDirection = L.Dir, Height = 44, VerticalContentAlignment = VerticalAlignment.Center };
         }
 
+        public static void LinkClick(Border link, Action click)
+        {
+            link.MouseLeftButtonUp += (a, e) => { e.Handled = true; click(); };
+        }
+
         public static Border Link(string text, Action click)
         {
             var t = T(text, 13.5, Th.Link);
             var b = new Border { Child = t, Cursor = Cursors.Hand, Background = Brushes.Transparent };
             b.MouseEnter += (a, e) => t.TextDecorations = TextDecorations.Underline;
             b.MouseLeave += (a, e) => t.TextDecorations = null;
-            b.MouseLeftButtonUp += (a, e) => { e.Handled = true; click(); };
+            b.MouseLeftButtonUp += (a, e) => { e.Handled = true; if (click != null) click(); };
             return b;
         }
 

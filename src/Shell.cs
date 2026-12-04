@@ -1109,6 +1109,10 @@ namespace PaymentReminder
             Action<string> cap = n => SavePng(Main, Path.Combine(dir, n + ".png"));
             steps.Add(() => CheckReminders());
             steps.Add(() => cap("01-home"));
+            steps.Add(() => { Main.Height = 1900; });
+            steps.Add(() => { cap("01b-home-tall"); Main.Current.ScrollTo(900); });
+            steps.Add(() => { cap("01d-home-scrolled"); Store.Data.Settings.HomeView = "date"; Main.GoHome(); });
+            steps.Add(() => { cap("01c-home-bydate"); Store.Data.Settings.HomeView = null; Main.Height = 800; Main.GoHome(); });
             steps.Add(() => OpenGroup(phone.Id));
             steps.Add(() => cap("02-phone"));
             steps.Add(() => { var s = Store.SubsIn(phone, true).FirstOrDefault(x => !x.AutoRenew); if (s != null) AskPay(s); });
@@ -1138,6 +1142,8 @@ namespace PaymentReminder
             steps.Add(() => cap("12-en-settings"));
             steps.Add(() => Main.GoHome());
             steps.Add(() => cap("13-en-home"));
+            steps.Add(() => { Main.Height = 1900; });
+            steps.Add(() => { cap("13b-en-home-tall"); Main.Height = 800; });
             steps.Add(() => OpenGroup(withKids.Id));
             steps.Add(() => cap("14-en-servers"));
             steps.Add(() => { var s = Store.SubsIn(phone, true).FirstOrDefault(x => !x.AutoRenew && x.Recurrence == "days"); if (s != null) AskPay(s); });

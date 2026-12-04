@@ -42,6 +42,7 @@ namespace PaymentReminder
         }
         protected abstract void Build();
         public void ScrollTop() { Scroll.ScrollToTop(); }
+        public void ScrollTo(double y) { Scroll.ScrollToVerticalOffset(y); }
         public virtual bool AutoRefresh { get { return true; } }
 
         protected T In<T>(T e) where T : UIElement { return In(e, 70); }
@@ -190,10 +191,192 @@ namespace PaymentReminder
             grid.Children.Add(Stat(L.T("بيتجدد تلقائي", "Auto-renews"), auto.ToString(), Th.Auto, L.T("مش محتاج تعمل حاجة", "Nothing to do"), false));
             Add(grid);
 
-            Add(Section(L.T("اللي جاي قريب", "Coming up")));
-            var list = subs.OrderBy(s => s.Due).Take(10).ToList();
-            if (list.Count == 0) Add(In(Empty(L.T("لسه مفيش اشتراكات. دوس \"+ اشتراك جديد\" وابدأ.", "No subscriptions yet. Click \"+ New subscription\" to start."))));
-            foreach (var s in list) Add(In(Row(s, now)));
+            bool byGroup = Store.Data.Settings.HomeView != "date";
+            var secRow = U.Cols("*", "auto");
+            secRow.Margin = new Thickness(0, 0, 0, 14);
+            var sec = U.T(L.T("اللي جاي قريب", "Coming up"), 19, Th.Text, FontWeights.Bold);
+            sec.VerticalAlignment = VerticalAlignment.Center;
+            U.At(secRow, sec, 0);
+            if (subs.Count > 0) U.At(secRow, ViewSwitch(byGroup), 1);
+            Add(secRow);
+
+            if (subs.Count == 0) { Add(In(Empty(L.T("لسه مفيش اشتراكات. دوس \"+ اشتراك جديد\" وابدأ.", "No subscriptions yet. Click \"+ New subscription\" to start.")))); return; }
+            if (!byGroup)
+            {
+                foreach (var s in subs.OrderBy(s => s.Due).Take(12)) Add(In(Row(s, now)));
+                return;
+            }
+
+            // ---- by group: everything overdue or due in the next 14 days, one card per top-level group
+            DateTime horizon = now.Date.AddDays(15);
+            var near = subs.Where(s => s.Due < horizon).ToList();
+            if (near.Count == 0) { Add(In(Empty(L.T("مفيش مواعيد في الأسبوعين الجايين.", "Nothing due in the next two weeks.")))); return; }
+            var groups = near.GroupBy(s => Store.Top(Store.GroupOf(s)))
+                             .OrderBy(g => g.Min(s => s.Due)).ToList();
+            foreach (var grp in groups) Add(In(GroupBlock(grp.Key, grp.OrderBy(s => s.Due).ToList(), now)));
+            Add(U.M(U.T(L.T("بيظهر هنا المتأخر واللي ميعاده خلال أسبوعين.", "Showing overdue items and anything due in the next two weeks."), 12.5, Th.Dim), 4, 2, 0, 0));
+        }
+
+        static readonly HashSet<string> Collapsed = new HashSet<string>();
+        static readonly HashSet<string> Expanded = new HashSet<string>();
+
+        FrameworkElement ViewSwitch(bool byGroup)
+        {
+            var wrap = new Border { Background = Th.B(Th.Input), BorderBrush = Th.B(Th.InputBorder), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(3) };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var kv in new[] { new KeyValuePair<string, string>("group", L.T("حسب الجروب", "By group")), new KeyValuePair<string, string>("date", L.T("حسب التاريخ", "By date")) })
+            {
+                bool on = (kv.Key == "group") == byGroup;
+                string key = kv.Key;
+                var b = new Btn(U.T(kv.Value, 13, on ? "#FFFFFF" : Th.Muted, FontWeights.SemiBold), on ? Th.PillOn : null, on ? Th.PillOn : Th.NavHover)
+                { Padding = new Thickness(12, 5, 12, 6), CornerRadius = new CornerRadius(8) };
+                b.Click += () => { if (Store.Data.Settings.HomeView == key || (key == "group" && Store.Data.Settings.HomeView == null)) return; Store.Data.Settings.HomeView = key; Store.Save(); Render(false); };
+                row.Children.Add(b);
+            }
+            wrap.Child = row;
+            wrap.VerticalAlignment = VerticalAlignment.Center;
+            return wrap;
+        }
+
+        static string SumText(IEnumerable<Subscription> list)
+        {
+            return string.Join(" + ", list.GroupBy(s => s.Currency).OrderByDescending(g => g.Count()).Select(g => D.Money(g.Sum(s => s.Amount), g.Key)));
+        }
+
+        Border GroupBlock(Group top, List<Subscription> items, DateTime now)
+        {
+            string gid = top != null ? top.Id : "";
+            string color = Th.Hex(top != null ? Store.ColorOf(top) : Pal.Colors[7]);
+            var card = U.Card(16, new Thickness(0), false);
+            card.Margin = new Thickness(0, 0, 0, 14);
+            card.ClipToBounds = true;
+            var outer = new StackPanel();
+
+            // header
+            var head = U.Cols(34, "*", "auto", "auto");
+            var chevIc = U.Icon(Ico.Chevron, 14, Th.Muted2, 2.5);
+            var rot = new RotateTransform(Collapsed.Contains(gid) ? 90 : 0);
+            chevIc.RenderTransform = rot; chevIc.RenderTransformOrigin = new Point(0.5, 0.5);
+            chevIc.HorizontalAlignment = HorizontalAlignment.Center; chevIc.VerticalAlignment = VerticalAlignment.Center;
+            U.At(head, chevIc, 0);
+            var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            title.Children.Add(U.Row(U.M(U.Dot(color, 11), 0, 0, 10, 0), U.Ell(U.T(top != null ? top.Name : L.T("بدون جروب", "No group"), 17, Th.Text, FontWeights.Bold))));
+            title.Children.Add(U.M(U.Ell(U.T(D.SubsText(items.Count) + " • " + SumText(items), 12.5, Th.Muted2)), 21, 3, 0, 0));
+            U.At(head, title, 1);
+            int late = items.Count(s => !s.AutoRenew && s.Due <= now);
+            int soon = items.Count(s => !s.AutoRenew && s.Due > now && s.Due <= now.AddDays(3));
+            var badges = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (late > 0) badges.Children.Add(Pill(late + " " + L.T("متأخر", "overdue"), Th.Red));
+            if (soon > 0) badges.Children.Add(Pill(soon + " " + L.T("خلال 3 أيام", "in 3 days"), Th.Orange));
+            U.At(head, badges, 2);
+            var open = U.Link(L.T("فتح الجروب", "Open group"), () => { if (gid != "") Ctl.I.OpenGroup(gid); });
+            open.VerticalAlignment = VerticalAlignment.Center; open.Margin = new Thickness(14, 0, 4, 0);
+            U.At(head, open, 3);
+            var headBtn = new Btn(head, Th.Alpha(color, 0x14), Th.Alpha(color, 0x22)) { Padding = new Thickness(10, 13, 18, 13), CornerRadius = new CornerRadius(0) };
+            outer.Children.Add(headBtn);
+            outer.Children.Add(new Border { Height = 1, Background = Th.B(Th.CardBorder) });
+
+            // body: items directly in the group first, then each sub-group under its own small heading
+            var body = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var parts = items.GroupBy(s => s.GroupId)
+                .Select(g => new { Gid = g.Key, Items = g.ToList() })
+                .OrderBy(x => x.Gid == gid ? 0 : 1).ThenBy(x => x.Items.Min(s => s.Due)).ToList();
+            bool multi = parts.Count > 1 || (parts.Count == 1 && parts[0].Gid != gid);
+            foreach (var part in parts)
+            {
+                if (multi)
+                {
+                    var sg = Store.G(part.Gid);
+                    string label = part.Gid == gid || sg == null ? L.T("في الجروب نفسه", "Directly in this group") : sg.Name;
+                    var lab = U.Row(U.T(label, 13, Th.SoftText, FontWeights.SemiBold), U.M(U.T("  " + part.Items.Count + "  •  " + SumText(part.Items), 12, Th.Dim), 4, 0, 0, 0));
+                    var labB = new Border { Padding = new Thickness(22, 12, 22, 4), Child = lab };
+                    if (sg != null && part.Gid != gid)
+                    {
+                        string sid = sg.Id;
+                        labB.Cursor = Cursors.Hand; labB.Background = Brushes.Transparent;
+                        labB.MouseLeftButtonUp += (a, e) => Ctl.I.OpenGroup(sid);
+                        labB.ToolTip = L.T("فتح ", "Open ") + sg.Name;
+                    }
+                    body.Children.Add(labB);
+                }
+                string pk = gid + "/" + part.Gid;
+                int limit = Expanded.Contains(pk) ? int.MaxValue : 4;
+                for (int i = 0; i < part.Items.Count && i < limit; i++) body.Children.Add(Line(part.Items[i], now, i > 0));
+                if (part.Items.Count > limit)
+                {
+                    var rest = part.Items.Skip(limit).ToList();
+                    var more = U.Link(L.T("+ عرض ", "+ Show ") + rest.Count + L.T(" كمان", " more"), null);
+                    var moreB = new Border { Padding = new Thickness(80, 6, 18, 8), Child = more };
+                    var holder = body;
+                    U.LinkClick(more, () =>
+                    {
+                        Expanded.Add(pk);
+                        int at = holder.Children.IndexOf(moreB);
+                        holder.Children.RemoveAt(at);
+                        foreach (var x in rest) { var ln = Line(x, now, true); holder.Children.Insert(at++, ln); Anim.FadeUp(ln, 0); }
+                    });
+                    body.Children.Add(moreB);
+                }
+            }
+            if (Collapsed.Contains(gid)) body.Visibility = Visibility.Collapsed;
+            outer.Children.Add(body);
+
+            headBtn.Click += () =>
+            {
+                bool col = !Collapsed.Contains(gid);
+                if (col) Collapsed.Add(gid); else Collapsed.Remove(gid);
+                Anim.To(rot, RotateTransform.AngleProperty, col ? 90 : 0, 220);
+                body.Visibility = col ? Visibility.Collapsed : Visibility.Visible;
+                if (!col) Anim.FadeUp(body, 0);
+            };
+            card.Child = outer;
+            return card;
+        }
+
+        static Border Pill(string text, string color)
+        {
+            return new Border { Background = Th.B(Th.Alpha(color, 0x22)), CornerRadius = new CornerRadius(99), Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(8, 0, 0, 0), Child = U.T(text, 12, color, FontWeights.SemiBold), VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        // compact row used inside a group card
+        FrameworkElement Line(Subscription s, DateTime now, bool divider)
+        {
+            DateTime due = s.Due;
+            var g = U.Cols(48, "*", 130, 128, 96);
+            var day = U.T(due.Day.ToString(), 16, Th.Text, FontWeights.Bold); day.HorizontalAlignment = HorizontalAlignment.Center;
+            var mon = U.T(D.MonthShort(due.Month), 10.5, Th.Muted); mon.HorizontalAlignment = HorizontalAlignment.Center;
+            var badge = new Border { Background = Th.B(Th.Badge), CornerRadius = new CornerRadius(9), Padding = new Thickness(0, 3, 0, 4), Child = U.Col(day, mon), VerticalAlignment = VerticalAlignment.Center };
+            U.At(g, badge, 0);
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 10, 0) };
+            info.Children.Add(U.Ell(U.T(s.Name, 14.5, Th.Text, FontWeights.SemiBold)));
+            string sub2 = D.CycleName(s) + (s.AutoRenew ? " • " + L.T("بيتجدد تلقائي", "Auto-renews") : "");
+            if (!string.IsNullOrWhiteSpace(s.Notes)) sub2 += " • " + s.Notes.Split('\n')[0].Trim();
+            info.Children.Add(U.M(U.Ell(U.T(sub2, 12, Th.Dim)), 0, 1, 0, 0));
+            U.At(g, info, 1);
+            var m = U.T(D.Money(s.Amount, s.Currency), 14.5, Th.Text, FontWeights.Bold);
+            m.VerticalAlignment = VerticalAlignment.Center; m.HorizontalAlignment = HorizontalAlignment.Right; m.Margin = new Thickness(0, 0, 14, 0);
+            U.At(g, m, 2);
+            string color = D.StatusHex(s, now);
+            var chipT = U.T(D.ShortStatus(s, now), 12.5, color, FontWeights.SemiBold);
+            chipT.HorizontalAlignment = HorizontalAlignment.Center;
+            var chip = new Border { Background = Th.B(Th.Alpha(color, 0x22)), CornerRadius = new CornerRadius(99), Padding = new Thickness(8, 4, 8, 5), Child = chipT, VerticalAlignment = VerticalAlignment.Center };
+            U.At(g, chip, 3);
+            if (!s.AutoRenew)
+            {
+                var pay = U.GreenBtn(L.T("تم الدفع", "Paid"));
+                pay.Padding = new Thickness(12, 7, 12, 7);
+                pay.Margin = new Thickness(10, 0, 0, 0);
+                pay.VerticalAlignment = VerticalAlignment.Center;
+                pay.Click += () => Ctl.I.AskPay(s);
+                U.At(g, pay, 4);
+            }
+            var row = new Btn(g, null, Th.NavHover) { Padding = new Thickness(18, 8, 18, 8), CornerRadius = new CornerRadius(0), ToolTip = L.T("تعديل", "Edit") };
+            row.Click += () => Ctl.I.Edit(s);
+            if (!divider) return row;
+            var wrap = new StackPanel();
+            wrap.Children.Add(new Border { Height = 1, Background = Th.B("#18223A"), Margin = new Thickness(80, 0, 18, 0) });
+            wrap.Children.Add(row);
+            return wrap;
         }
 
         Border Stat(string label, string value, string color, string sub, bool small)
@@ -646,7 +829,7 @@ namespace PaymentReminder
             var note = U.M(U.Wrap(L.T("بياناتك متخزنة على جهازك بس، في: ", "Your data is stored only on this computer, in: ") + Store.Dir, 12.5, Th.Dim), 0, 12, 0, 0);
             Add(In(Box(L.T("البيانات", "Data"), row, note)));
 
-            Add(In(U.M(U.T(L.T("مواعيد الدفع — الإصدار 3.2", "Payment Reminder — version 3.2"), 12.5, Th.Dim), 4, 6, 0, 0)));
+            Add(In(U.M(U.T(L.T("مواعيد الدفع — الإصدار 3.3", "Payment Reminder — version 3.3"), 12.5, Th.Dim), 4, 6, 0, 0)));
         }
 
         void Export()

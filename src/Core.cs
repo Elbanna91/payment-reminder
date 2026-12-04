@@ -22,8 +22,8 @@ using WF = System.Windows.Forms;
 
 [assembly: AssemblyTitle("Payment Reminder")]
 [assembly: AssemblyProduct("Payment Reminder")]
-[assembly: AssemblyVersion("3.2.0.0")]
-[assembly: AssemblyFileVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyFileVersion("3.3.0.0")]
 
 namespace PaymentReminder
 {
@@ -113,6 +113,7 @@ namespace PaymentReminder
         public bool TrayHintShown { get; set; }
         public bool ShowTotals { get; set; }
         public string Lang { get; set; }   // "ar" / "en"
+        public string HomeView { get; set; }   // "group" (default) / "date"
         public Settings() { RepeatSound = true; ShowTotals = true; }
     }
 
@@ -221,6 +222,9 @@ namespace PaymentReminder
             if (c == "€" || c.ToUpperInvariant() == "EUR") return "يورو";
             if (c.ToUpperInvariant() == "BTC" || c == "₿") return BTC;
             if (c == "") return Currencies[0];
+            string u = c.ToUpperInvariant();
+            if (c == "ليره" || c == "ليرة تركية" || c == "ليره تركيه" || c == "₺" || u == "TRY" || u == "TL" || u == "LIRA") return "ليرة";
+            if (c == "دولار امريكي" || c == "دولار أمريكي" || c == "دولارات") return "دولار";
             return c;
         }
         public static string CurName(string c)
