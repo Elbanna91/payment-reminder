@@ -378,7 +378,7 @@ namespace PaymentReminder
 
         public static TextBox Input(string text)
         {
-            return new TextBox { Text = text ?? "", FlowDirection = FlowDirection.RightToLeft, Height = 44, VerticalContentAlignment = VerticalAlignment.Center };
+            return new TextBox { Text = text ?? "", FlowDirection = L.Dir, Height = 44, VerticalContentAlignment = VerticalAlignment.Center };
         }
 
         public static Border Link(string text, Action click)
@@ -547,7 +547,7 @@ namespace PaymentReminder
                 Background = Th.B(Th.Menu), BorderBrush = Th.B(Th.MenuBorder), BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(12), Padding = new Thickness(6), Child = content, Margin = new Thickness(0, 4, 0, 24),
                 Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 30, ShadowDepth = 10, Direction = 270, Opacity = 0.5 },
-                FlowDirection = FlowDirection.RightToLeft
+                FlowDirection = L.Dir
             };
             TextElement.SetFontFamily(box, Th.Font);
             var p = new Popup { PlacementTarget = target, Placement = placement, StaysOpen = false, AllowsTransparency = true, Child = box };
@@ -621,7 +621,14 @@ namespace PaymentReminder
         readonly DateTime? max;
         readonly TextBlock title;
         readonly UniformGrid days;
-        static readonly string[] DayNames = { "سبت", "حد", "اتنين", "تلات", "أربع", "خميس", "جمعة" };
+        static string[] DayNames
+        {
+            get
+            {
+                return L.En ? new[] { "Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri" }
+                            : new[] { "سبت", "حد", "اتنين", "تلات", "أربع", "خميس", "جمعة" };
+            }
+        }
 
         public CalendarView(DateTime selected, DateTime? max)
         {
@@ -629,8 +636,8 @@ namespace PaymentReminder
             this.max = max;
             month = new DateTime(Selected.Year, Selected.Month, 1);
             var head = U.Cols("auto", "*", "auto");
-            var prev = U.IconBtn(Ico.Prev, Th.SoftText, 16, "الشهر اللي فات");
-            var next = U.IconBtn(Ico.Next, Th.SoftText, 16, "الشهر الجاي");
+            var prev = U.IconBtn(Ico.Prev, Th.SoftText, 16, L.T("الشهر اللي فات", "Previous month"));
+            var next = U.IconBtn(Ico.Next, Th.SoftText, 16, L.T("الشهر الجاي", "Next month"));
             prev.Click += () => { month = month.AddMonths(-1); Render(); };
             next.Click += () => { month = month.AddMonths(1); Render(); };
             title = U.T("", 15, Th.Text, FontWeights.SemiBold);
@@ -647,7 +654,7 @@ namespace PaymentReminder
 
         void Render()
         {
-            title.Text = D.Months[month.Month - 1] + " " + month.Year;
+            title.Text = D.MonthName(month.Month) + " " + month.Year;
             days.Children.Clear();
             int offset = ((int)month.DayOfWeek + 1) % 7;   // Saturday = 0
             for (int i = 0; i < offset; i++) days.Children.Add(new Border());

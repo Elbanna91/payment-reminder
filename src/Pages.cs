@@ -72,7 +72,7 @@ namespace PaymentReminder
         protected static WrapPanel Crumbs(string current, Group parent)
         {
             var w = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-            w.Children.Add(U.Link("الرئيسية", () => Ctl.I.Main.GoHome()));
+            w.Children.Add(U.Link(L.T("الرئيسية", "Home"), () => Ctl.I.Main.GoHome()));
             if (parent != null)
             {
                 w.Children.Add(U.M(U.T("›", 13.5, Th.Muted2), 8, 0, 8, 0));
@@ -113,7 +113,7 @@ namespace PaymentReminder
             info.Children.Add(U.Ell(U.T(s.Name, 17, Th.Text, FontWeights.SemiBold)));
             var chips = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
             chips.Children.Add(U.Chip(D.CycleName(s), Th.Chip, Th.ChipText));
-            if (s.AutoRenew) chips.Children.Add(U.Chip("بيتجدد تلقائي", Th.AutoChip, Th.Auto));
+            if (s.AutoRenew) chips.Children.Add(U.Chip(L.T("بيتجدد تلقائي", "Auto-renews"), Th.AutoChip, Th.Auto));
             if (showPath) chips.Children.Add(U.M(U.T(Store.PathOf(Store.GroupOf(s)), 12, Th.Dim), 4, 3, 0, 0));
             info.Children.Add(chips);
             if (!string.IsNullOrWhiteSpace(s.Notes))
@@ -136,14 +136,14 @@ namespace PaymentReminder
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
             if (!s.AutoRenew)
             {
-                var pay = U.GreenBtn("تم الدفع");
+                var pay = U.GreenBtn(L.T("تم الدفع", "Paid"));
                 pay.Margin = new Thickness(0, 0, 8, 0);
                 pay.Click += () => Ctl.I.AskPay(s);
                 actions.Children.Add(pay);
             }
-            var ed = U.IconBtn(Ico.Edit, Th.Muted, 17, "تعديل");
+            var ed = U.IconBtn(Ico.Edit, Th.Muted, 17, L.T("تعديل", "Edit"));
             ed.Click += () => Ctl.I.Edit(s);
-            var del = U.IconBtn(Ico.Trash, Th.Muted, 17, "حذف");
+            var del = U.IconBtn(Ico.Trash, Th.Muted, 17, L.T("حذف", "Delete"));
             del.Click += () => Ctl.I.DeleteSub(s);
             actions.Children.Add(ed); actions.Children.Add(del);
             U.At(top, actions, 2);
@@ -154,7 +154,7 @@ namespace PaymentReminder
             var bottom = U.Cols("*", "auto");
             bottom.Margin = new Thickness(0, s.Recurrence != "once" ? 7 : 12, 0, 0);
             U.At(bottom, U.T(D.LeftText(s, now), 12, Th.Dim), 0);
-            U.At(bottom, U.T("الميعاد: " + D.DayMonth(due) + " • " + D.Time12(due), 12, Th.Dim), 1);
+            U.At(bottom, U.T(L.T("الميعاد: ", "Due: ") + D.DayMonth(due) + " • " + D.Time12(due), 12, Th.Dim), 1);
             body.Children.Add(bottom);
             card.Child = body;
             return card;
@@ -171,9 +171,9 @@ namespace PaymentReminder
             DateTime now = DateTime.Now;
             var subs = Store.Data.Subs.Where(x => x.Active).ToList();
             int soon = subs.Count(s => s.Due <= now.AddDays(7));
-            var add = U.Primary("+ اشتراك جديد");
+            var add = U.Primary(L.T("+ اشتراك جديد", "+ New subscription"));
             add.Click += () => Ctl.I.AddNew(null);
-            string h = soon == 0 ? "أهلاً بيك، مفيش مواعيد الأسبوع ده" : "أهلاً بيك، عندك " + D.DatesText(soon) + " الأسبوع ده";
+            string h = soon == 0 ? L.T("أهلاً بيك، مفيش مواعيد الأسبوع ده", "Welcome! Nothing due this week") : L.T("أهلاً بيك، عندك ", "Welcome! You have ") + D.DatesText(soon) + L.T(" الأسبوع ده", " this week");
             Add(Header(D.Pretty(now), h, null, add));
 
             var manual = subs.Where(s => !s.AutoRenew).ToList();
@@ -183,15 +183,15 @@ namespace PaymentReminder
             var totals = D.Totals(subs);
 
             var grid = new UniformGrid { Columns = 4, Margin = new Thickness(-8, 0, -8, 30) };
-            grid.Children.Add(Stat("الالتزامات الشهرية", totals.Count == 0 ? "0" : string.Join("\n", totals), Th.Text, "تقريباً، لكل الاشتراكات المتكررة", totals.Count > 1));
-            grid.Children.Add(Stat("مستحق خلال أسبوع", week.ToString(), Th.Amber, week == 0 ? "مفيش حاجة قريبة" : "محتاج تدفعهم قريب", false));
-            grid.Children.Add(Stat("متأخر", late.ToString(), late > 0 ? Th.Red : Th.Ok, late > 0 ? "عدّى ميعادهم ولسه متدفعوش" : "كله متدفع في ميعاده", false));
-            grid.Children.Add(Stat("بيتجدد تلقائي", auto.ToString(), Th.Auto, "مش محتاج تعمل حاجة", false));
+            grid.Children.Add(Stat(L.T("الالتزامات الشهرية", "Monthly commitments"), totals.Count == 0 ? "0" : string.Join("\n", totals), Th.Text, L.T("تقريباً، لكل الاشتراكات المتكررة", "Approx., for all recurring items"), totals.Count > 1));
+            grid.Children.Add(Stat(L.T("مستحق خلال أسبوع", "Due within a week"), week.ToString(), Th.Amber, week == 0 ? L.T("مفيش حاجة قريبة", "Nothing coming up") : L.T("محتاج تدفعهم قريب", "To pay soon"), false));
+            grid.Children.Add(Stat(L.T("متأخر", "Overdue"), late.ToString(), late > 0 ? Th.Red : Th.Ok, late > 0 ? L.T("عدّى ميعادهم ولسه متدفعوش", "Past due and not paid yet") : L.T("كله متدفع في ميعاده", "Everything is paid on time"), false));
+            grid.Children.Add(Stat(L.T("بيتجدد تلقائي", "Auto-renews"), auto.ToString(), Th.Auto, L.T("مش محتاج تعمل حاجة", "Nothing to do"), false));
             Add(grid);
 
-            Add(Section("اللي جاي قريب"));
+            Add(Section(L.T("اللي جاي قريب", "Coming up")));
             var list = subs.OrderBy(s => s.Due).Take(10).ToList();
-            if (list.Count == 0) Add(In(Empty("لسه مفيش اشتراكات. دوس \"+ اشتراك جديد\" وابدأ.")));
+            if (list.Count == 0) Add(In(Empty(L.T("لسه مفيش اشتراكات. دوس \"+ اشتراك جديد\" وابدأ.", "No subscriptions yet. Click \"+ New subscription\" to start."))));
             foreach (var s in list) Add(In(Row(s, now)));
         }
 
@@ -219,7 +219,7 @@ namespace PaymentReminder
             DateTime due = s.Due;
             var badge = new Border { Background = Th.B(Th.Badge), CornerRadius = new CornerRadius(11), Padding = new Thickness(0, 5, 0, 6) };
             var day = U.T(due.Day.ToString(), 20, Th.Text, FontWeights.Bold); day.HorizontalAlignment = HorizontalAlignment.Center;
-            var mon = U.T(D.Months[due.Month - 1], 11, Th.Muted); mon.HorizontalAlignment = HorizontalAlignment.Center;
+            var mon = U.T(D.MonthShort(due.Month), 11, Th.Muted); mon.HorizontalAlignment = HorizontalAlignment.Center;
             badge.Child = U.Col(day, mon);
             U.At(g, badge, 0);
 
@@ -244,7 +244,7 @@ namespace PaymentReminder
 
             if (!s.AutoRenew && due <= now.AddDays(7))
             {
-                var pay = U.GreenBtn("تم الدفع");
+                var pay = U.GreenBtn(L.T("تم الدفع", "Paid"));
                 pay.Padding = new Thickness(14, 8, 14, 8);
                 pay.Margin = new Thickness(12, 0, 0, 0);
                 pay.VerticalAlignment = VerticalAlignment.Center;
@@ -267,7 +267,7 @@ namespace PaymentReminder
         protected override void Build()
         {
             var g = Store.G(Gid);
-            if (g == null) { Add(Empty("الجروب ده مبقاش موجود.")); return; }
+            if (g == null) { Add(Empty(L.T("الجروب ده مبقاش موجود.", "This group no longer exists."))); return; }
             DateTime now = DateTime.Now;
             var parent = g.ParentId != null ? Store.G(g.ParentId) : null;
             Add(Crumbs(g.Name, parent));
@@ -281,15 +281,15 @@ namespace PaymentReminder
             tt.Children.Add(U.T(g.Name, 28, Th.Text, FontWeights.Bold));
             string stats = D.SubsText(deep.Count);
             var totals = D.Totals(deep);
-            if (totals.Count > 0) stats += " • " + string.Join(" + ", totals) + " / شهرياً";
-            if (g.DefaultCycle == "d28") stats += " • الجديد هنا كل 28 يوم";
+            if (totals.Count > 0) stats += " • " + string.Join(" + ", totals) + L.T(" / شهرياً", " / month");
+            if (g.DefaultCycle == "d28") stats += L.T(" • الجديد هنا كل 28 يوم", " • new items: every 28 days");
             tt.Children.Add(U.T(stats, 14, Th.Muted));
             U.At(head, U.Row(tile, tt), 0);
-            var add = U.Primary("+ اشتراك هنا");
+            var add = U.Primary(L.T("+ اشتراك هنا", "+ Add here"));
             add.Click += () => Ctl.I.AddNew(Gid);
-            var edit = U.Ghost("تعديل", Ico.Edit);
+            var edit = U.Ghost(L.T("تعديل", "Edit"), Ico.Edit);
             edit.Click += () => Ctl.I.EditGroup(g);
-            var del = U.DangerGhost("حذف", Ico.Trash);
+            var del = U.DangerGhost(L.T("حذف", "Delete"), Ico.Trash);
             del.Click += () => Ctl.I.DeleteGroup(g);
             edit.Margin = new Thickness(0, 0, 8, 0); del.Margin = new Thickness(0, 0, 10, 0);
             var acts = U.Row(edit, del, add);
@@ -300,7 +300,7 @@ namespace PaymentReminder
             if (g.ParentId == null)
             {
                 var kids = Store.Kids(g.Id);
-                if (kids.Count > 0) Add(U.M(U.T("الجروبات الفرعية", 14, Th.Muted2, FontWeights.SemiBold), 0, 0, 0, 10));
+                if (kids.Count > 0) Add(U.M(U.T(L.T("الجروبات الفرعية", "Sub-groups"), 14, Th.Muted2, FontWeights.SemiBold), 0, 0, 0, 10));
                 var wp = new WrapPanel { Margin = new Thickness(0, 0, 0, 22) };
                 foreach (var k in kids)
                 {
@@ -314,7 +314,7 @@ namespace PaymentReminder
                     c.MouseLeftButtonUp += (a, e) => Ctl.I.OpenGroup(kid);
                     wp.Children.Add(In(c));
                 }
-                var addKidText = U.Row(U.Icon(Ico.Plus, 15, Th.AccentText, 2.2), U.M(U.T("جروب فرعي جوّه " + g.Name, 14, Th.AccentText), 8, 0, 0, 0));
+                var addKidText = U.Row(U.Icon(Ico.Plus, 15, Th.AccentText, 2.2), U.M(U.T(L.T("جروب فرعي جوّه ", "Sub-group in ") + g.Name, 14, Th.AccentText), 8, 0, 0, 0));
                 var addKid = new Btn(addKidText, null, Th.NavHover) { Padding = new Thickness(18, 0, 18, 0), CornerRadius = new CornerRadius(14), BorderBrush = Th.B(Th.ModalBorder), BorderThickness = new Thickness(1), Height = kids.Count > 0 ? 74 : 48, Margin = new Thickness(0, 0, 14, 14) };
                 addKidText.VerticalAlignment = VerticalAlignment.Center;
                 addKid.Click += () => Ctl.I.AddGroup(Gid);
@@ -323,8 +323,8 @@ namespace PaymentReminder
             }
 
             var list = (g.ParentId == null ? deep : Store.SubsIn(g, false)).OrderBy(s => s.Due).ToList();
-            Add(Section("الاشتراكات"));
-            if (list.Count == 0) Add(In(Empty("مفيش اشتراكات هنا لسه.")));
+            Add(Section(L.T("الاشتراكات", "Subscriptions")));
+            if (list.Count == 0) Add(In(Empty(L.T("مفيش اشتراكات هنا لسه.", "No subscriptions here yet."))));
             foreach (var s in list) Add(In(Cards.Sub(s, now, s.GroupId != g.Id, Animate)));
         }
     }
@@ -350,16 +350,16 @@ namespace PaymentReminder
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var footer = new Border { Background = Th.B(Th.Bg), BorderBrush = Th.B(Th.SideBorder), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(38, 14, 38, 14) };
             var fg = U.Cols("auto", "auto", "*", "auto");
-            var save = U.Primary("حفظ");
+            var save = U.Primary(L.T("حفظ", "Save"));
             save.Padding = new Thickness(34, 12, 34, 12);
             save.Click += Save;
-            var cancel = U.Ghost("إلغاء");
+            var cancel = U.Ghost(L.T("إلغاء", "Cancel"));
             cancel.Margin = new Thickness(10, 0, 0, 0);
             cancel.Click += () => Ctl.I.Main.Back();
             U.At(fg, save, 0); U.At(fg, cancel, 1);
             if (!isNew)
             {
-                var del = U.DangerGhost("حذف الاشتراك", Ico.Trash);
+                var del = U.DangerGhost(L.T("حذف الاشتراك", "Delete subscription"), Ico.Trash);
                 del.Click += () => Ctl.I.DeleteSub(S);
                 U.At(fg, del, 3);
             }
@@ -385,23 +385,22 @@ namespace PaymentReminder
             return sp;
         }
 
-        static readonly KeyValuePair<string, string>[] Cycles =
-        {
-            new KeyValuePair<string, string>("monthly", "شهري"),
-            new KeyValuePair<string, string>("d28", "كل 28 يوم"),
-            new KeyValuePair<string, string>("yearly", "سنوي"),
-            new KeyValuePair<string, string>("days", "كل X يوم"),
-            new KeyValuePair<string, string>("weekly", "أسبوعي"),
-            new KeyValuePair<string, string>("quarterly", "كل 3 شهور"),
-            new KeyValuePair<string, string>("semiannual", "كل 6 شهور"),
-            new KeyValuePair<string, string>("once", "مرة واحدة"),
-        };
+        static KeyValuePair<string, string>[] Cycles { get { return new[] {
+            new KeyValuePair<string, string>("monthly", L.T("شهري", "Monthly")),
+            new KeyValuePair<string, string>("d28", L.T("كل 28 يوم", "Every 28 days")),
+            new KeyValuePair<string, string>("yearly", L.T("سنوي", "Yearly")),
+            new KeyValuePair<string, string>("days", L.T("كل X يوم", "Every X days")),
+            new KeyValuePair<string, string>("weekly", L.T("أسبوعي", "Weekly")),
+            new KeyValuePair<string, string>("quarterly", L.T("كل 3 شهور", "Every 3 months")),
+            new KeyValuePair<string, string>("semiannual", L.T("كل 6 شهور", "Every 6 months")),
+            new KeyValuePair<string, string>("once", L.T("مرة واحدة", "One time")),
+        }; } }
 
         protected override void Build()
         {
             var g = Store.GroupOf(S);
-            string title = IsNew ? "اشتراك جديد" : "تعديل: " + S.Name;
-            Add(Crumbs(IsNew ? "اشتراك جديد" : "تعديل", null));
+            string title = IsNew ? L.T("اشتراك جديد", "New subscription") : L.T("تعديل: ", "Edit: ") + S.Name;
+            Add(Crumbs(IsNew ? L.T("اشتراك جديد", "New subscription") : L.T("تعديل", "Edit"), null));
             var h = U.T(title, 28, Th.Text, FontWeights.Bold);
             h.TextTrimming = TextTrimming.CharacterEllipsis;
             Add(U.M(h, 0, 0, 0, 22));
@@ -411,7 +410,7 @@ namespace PaymentReminder
             card.Child = body;
 
             tName = U.Input(S.Name);
-            body.Children.Add(Field("الاسم", tName));
+            body.Children.Add(Field(L.T("الاسم", "Name"), tName));
 
             var opts = new List<KeyValuePair<string, string>>();
             foreach (var t in Store.Tops())
@@ -424,14 +423,14 @@ namespace PaymentReminder
             {
                 if (IsNew && !cycleTouched) { pCyc.Set(Store.DefaultCycleFor(dGroup.Value) == "d28" ? "d28" : "monthly"); UpdateCycle(); }
             };
-            body.Children.Add(Field("الجروب", dGroup));
+            body.Children.Add(Field(L.T("الجروب", "Group"), dGroup));
 
             var amountRow = U.Cols(200, "*");
             tAmount = U.Input(S.Amount == 0 && IsNew ? "" : S.Amount.ToString(S.Currency == D.BTC ? "0.########" : "0.##", CultureInfo.InvariantCulture));
             tAmount.VerticalAlignment = VerticalAlignment.Top;
-            U.At(amountRow, Field("المبلغ", tAmount), 0);
-            pCur = new PillGroup(D.Currencies.Select(c => new KeyValuePair<string, string>(c, c)).ToList(), new[] { S.Currency }, false);
-            var curF = Field("العملة", pCur);
+            U.At(amountRow, Field(L.T("المبلغ", "Amount"), tAmount), 0);
+            pCur = new PillGroup(D.Currencies.Select(c => new KeyValuePair<string, string>(c, D.CurName(c))).ToList(), new[] { S.Currency }, false);
+            var curF = Field(L.T("العملة", "Currency"), pCur);
             curF.Margin = new Thickness(18, 0, 0, 14);
             U.At(amountRow, curF, 1);
             body.Children.Add(amountRow);
@@ -441,14 +440,14 @@ namespace PaymentReminder
             pCyc.Changed += () => { cycleTouched = true; UpdateCycle(); };
             tDays = U.Input(S.Recurrence == "days" && S.CycleDays != 28 ? S.CycleDays.ToString() : "30");
             tDays.Width = 90;
-            var dRow = U.Row(U.M(U.T("كل", 14, Th.SoftText), 0, 0, 10, 0), tDays, U.M(U.T("يوم (بتتحسب من يوم الدفع)", 14, Th.SoftText), 10, 0, 0, 0));
+            var dRow = U.Row(U.M(U.T(L.T("كل", "Every"), 14, Th.SoftText), 0, 0, 10, 0), tDays, U.M(U.T(L.T("يوم (بتتحسب من يوم الدفع)", "days (counted from the payment day)"), 14, Th.SoftText), 10, 0, 0, 0));
             ((FrameworkElement)dRow.Children[0]).VerticalAlignment = VerticalAlignment.Center;
             ((FrameworkElement)dRow.Children[2]).VerticalAlignment = VerticalAlignment.Center;
             dRow.Margin = new Thickness(0, 2, 0, 10);
             daysBox = dRow;
             hint = U.Wrap("", 12.5, Th.Muted2);
             var cycStack = U.Col(pCyc, dRow, hint);
-            body.Children.Add(Field("بيتكرر", cycStack));
+            body.Children.Add(Field(L.T("بيتكرر", "Repeats"), cycStack));
 
             DateTime due = S.Due == DateTime.MinValue ? DateTime.Today.AddDays(7).AddHours(10) : S.Due;
             var dueRow = U.Cols("*", 130);
@@ -457,28 +456,28 @@ namespace PaymentReminder
             tTime.FlowDirection = FlowDirection.LeftToRight;
             tTime.TextAlignment = TextAlignment.Center;
             tTime.Margin = new Thickness(12, 0, 0, 0);
-            tTime.ToolTip = "الساعة بنظام 24 ساعة، مثلاً 10:00 أو 21:30";
+            tTime.ToolTip = L.T("الساعة بنظام 24 ساعة، مثلاً 10:00 أو 21:30", "24-hour time, e.g. 10:00 or 21:30");
             U.At(dueRow, fDate, 0); U.At(dueRow, tTime, 1);
-            body.Children.Add(Field(IsNew ? "أول ميعاد دفع" : "ميعاد الدفع الجاي", dueRow));
+            body.Children.Add(Field(IsNew ? L.T("أول ميعاد دفع", "First due date") : L.T("ميعاد الدفع الجاي", "Next due date"), dueRow));
 
-            tgAuto = new ToggleRow("بيتجدد تلقائي", "مش هتحتاج تدوس \"تم الدفع\" كل مرة — بيتسجل لوحده", S.AutoRenew);
+            tgAuto = new ToggleRow(L.T("بيتجدد تلقائي", "Auto-renews"), L.T("مش هتحتاج تدوس \"تم الدفع\" كل مرة — بيتسجل لوحده", "No need to click \"Paid\" each time — it is recorded automatically"), S.AutoRenew);
             tgAuto.Margin = new Thickness(0, 0, 0, 22);
             body.Children.Add(tgAuto);
 
             var rem = new[]
             {
-                new KeyValuePair<string, string>("7", "قبلها بأسبوع"), new KeyValuePair<string, string>("3", "قبلها بـ 3 أيام"),
-                new KeyValuePair<string, string>("1", "قبلها بيوم"), new KeyValuePair<string, string>("0", "في نفس الميعاد"),
+                new KeyValuePair<string, string>("7", L.T("قبلها بأسبوع", "A week before")), new KeyValuePair<string, string>("3", L.T("قبلها بـ 3 أيام", "3 days before")),
+                new KeyValuePair<string, string>("1", L.T("قبلها بيوم", "A day before")), new KeyValuePair<string, string>("0", L.T("في نفس الميعاد", "At due time")),
             };
             pRem = new PillGroup(rem, S.Reminders.Select(x => x.ToString()), true);
-            body.Children.Add(Field("نبّهني", pRem));
+            body.Children.Add(Field(L.T("نبّهني", "Remind me"), pRem));
 
             tNotes = U.Input(S.Notes);
             tNotes.AcceptsReturn = true; tNotes.TextWrapping = TextWrapping.Wrap; tNotes.Height = 84;
             tNotes.VerticalContentAlignment = VerticalAlignment.Top;
             tNotes.Padding = new Thickness(11, 8, 11, 8);
             tNotes.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            body.Children.Add(Field("ملاحظات (اختياري)", tNotes));
+            body.Children.Add(Field(L.T("ملاحظات (اختياري)", "Notes (optional)"), tNotes));
 
             Add(In(card));
             UpdateCycle();
@@ -489,10 +488,10 @@ namespace PaymentReminder
         {
             string c = pCyc.Value ?? "monthly";
             daysBox.Visibility = c == "days" ? Visibility.Visible : Visibility.Collapsed;
-            if (c == "d28") hint.Text = "الـ 28 يوم بتبدأ تتحسب من يوم ما تدوس \"تم الدفع\" — ولو نسيت تسجّل في نفس اليوم، تقدر تختار اليوم اللي دفعت فيه فعلاً.";
-            else if (c == "days") hint.Text = "زي الـ 28 يوم: العدّ بيبدأ من يوم الدفع اللي بتسجله.";
-            else if (c == "monthly") hint.Text = "بيتجدد في نفس اليوم من كل شهر.";
-            else if (c == "once") hint.Text = "بعد ما تدفع هيتشال من القايمة ويتسجل في سجل المدفوعات.";
+            if (c == "d28") hint.Text = L.T("الـ 28 يوم بتبدأ تتحسب من يوم ما تدوس \"تم الدفع\" — ولو نسيت تسجّل في نفس اليوم، تقدر تختار اليوم اللي دفعت فيه فعلاً.", "The 28 days start counting from when you click \"Paid\" — if you forgot to record it that day, you can pick the day you actually paid.");
+            else if (c == "days") hint.Text = L.T("زي الـ 28 يوم: العدّ بيبدأ من يوم الدفع اللي بتسجله.", "Like the 28-day cycle: counting starts from the payment day you record.");
+            else if (c == "monthly") hint.Text = L.T("بيتجدد في نفس اليوم من كل شهر.", "Renews on the same day every month.");
+            else if (c == "once") hint.Text = L.T("بعد ما تدفع هيتشال من القايمة ويتسجل في سجل المدفوعات.", "Once paid, it is removed from the list and saved in the payment history.");
             else hint.Text = "";
             hint.Visibility = hint.Text == "" ? Visibility.Collapsed : Visibility.Visible;
             if (c == "once") { tgAuto.On = false; tgAuto.SetEnabled(false); }
@@ -513,16 +512,16 @@ namespace PaymentReminder
         {
             var main = Ctl.I.Main;
             string name = tName.Text.Trim();
-            if (name == "") { main.Toast("اكتب اسم الاشتراك الأول", true); tName.Focus(); return; }
+            if (name == "") { main.Toast(L.T("اكتب اسم الاشتراك الأول", "Enter a subscription name first"), true); tName.Focus(); return; }
             decimal amount;
-            if (!D.TryAmount(tAmount.Text, out amount)) { main.Toast("المبلغ مش مظبوط — اكتب رقم بس", true); tAmount.Focus(); return; }
+            if (!D.TryAmount(tAmount.Text, out amount)) { main.Toast(L.T("المبلغ مش مظبوط — اكتب رقم بس", "Invalid amount — numbers only"), true); tAmount.Focus(); return; }
             string cyc = pCyc.Value ?? "monthly";
             int days = 28;
             if (cyc == "days" && (!int.TryParse(D.Latin(tDays.Text), out days) || days < 1 || days > 400))
-            { main.Toast("عدد الأيام لازم يبقى رقم من 1 لـ 400", true); tDays.Focus(); return; }
+            { main.Toast(L.T("عدد الأيام لازم يبقى رقم من 1 لـ 400", "Days must be a number from 1 to 400"), true); tDays.Focus(); return; }
             TimeSpan tod;
-            if (!TryTime(tTime.Text, out tod)) { main.Toast("الساعة مش مظبوطة (مثال: 10:00 أو 21:30)", true); tTime.Focus(); return; }
-            if (Store.G(dGroup.Value) == null) { main.Toast("اختار جروب للاشتراك", true); return; }
+            if (!TryTime(tTime.Text, out tod)) { main.Toast(L.T("الساعة مش مظبوطة (مثال: 10:00 أو 21:30)", "Invalid time (e.g. 10:00 or 21:30)"), true); tTime.Focus(); return; }
+            if (Store.G(dGroup.Value) == null) { main.Toast(L.T("اختار جروب للاشتراك", "Choose a group"), true); return; }
 
             DateTime due = fDate.Value.Date.Add(tod);
             string oldDue = S.NextDue;
@@ -563,7 +562,22 @@ namespace PaymentReminder
         {
             var st = Store.Data.Settings;
             var main = Ctl.I.Main;
-            Add(U.M(U.T("الإعدادات", 28, Th.Text, FontWeights.Bold), 0, 0, 0, 22));
+            Add(U.M(U.T(L.T("الإعدادات", "Settings"), 28, Th.Text, FontWeights.Bold), 0, 0, 0, 22));
+
+            // ---- language
+            var lang = new PillGroup(new[]
+            {
+                new KeyValuePair<string, string>("ar", "العربية"),
+                new KeyValuePair<string, string>("en", "English"),
+            }, new[] { st.Lang }, false);
+            lang.Changed += () =>
+            {
+                if (lang.Value == null || lang.Value == st.Lang) return;
+                st.Lang = lang.Value;
+                Store.Save();
+                Dispatcher.BeginInvoke((Action)(() => Ctl.I.ApplyLanguage()));
+            };
+            Add(In(Box(L.T("اللغة", "Language"), lang)));
 
             // ---- sound
             var sounds = new List<KeyValuePair<string, string>>();
@@ -576,28 +590,28 @@ namespace PaymentReminder
             catch { }
             string cur = string.IsNullOrEmpty(st.Sound) ? Sound.DefaultSound() : st.Sound;
             if (cur != null && !sounds.Any(x => string.Equals(x.Key, cur, StringComparison.OrdinalIgnoreCase)))
-                sounds.Insert(0, new KeyValuePair<string, string>(cur, IO.Path.GetFileNameWithoutExtension(cur) + " (ملف خاص)"));
+                sounds.Insert(0, new KeyValuePair<string, string>(cur, IO.Path.GetFileNameWithoutExtension(cur) + L.T(" (ملف خاص)", " (custom file)")));
             var dd = new Dropdown(sounds, sounds.Where(x => string.Equals(x.Key, cur, StringComparison.OrdinalIgnoreCase)).Select(x => x.Key).FirstOrDefault());
-            dd.Changed += () => { st.Sound = dd.Value; Store.Save(); Sound.PlayFile(dd.Value, false); main.Toast("اتغير صوت التنبيه", false); };
-            var test = U.Ghost("تجربة");
+            dd.Changed += () => { st.Sound = dd.Value; Store.Save(); Sound.PlayFile(dd.Value, false); main.Toast(L.T("اتغير صوت التنبيه", "Alert sound changed"), false); };
+            var test = U.Ghost(L.T("تجربة", "Test"));
             test.Click += () => Sound.PlayFile(dd.Value, false);
-            var browse = U.Ghost("ملف...");
+            var browse = U.Ghost(L.T("ملف...", "File..."));
             browse.Click += () =>
             {
-                var d = new Microsoft.Win32.OpenFileDialog { Filter = "ملفات صوت (*.wav)|*.wav" };
-                if (d.ShowDialog(Window.GetWindow(this)) == true) { st.Sound = d.FileName; Store.Save(); Render(false); main.Toast("اتغير صوت التنبيه", false); }
+                var d = new Microsoft.Win32.OpenFileDialog { Filter = L.T("ملفات صوت (*.wav)|*.wav", "Sound files (*.wav)|*.wav") };
+                if (d.ShowDialog(Window.GetWindow(this)) == true) { st.Sound = d.FileName; Store.Save(); Render(false); main.Toast(L.T("اتغير صوت التنبيه", "Alert sound changed"), false); }
             };
             var sr = U.Cols("*", "auto", "auto");
             U.At(sr, dd, 0);
             test.Margin = new Thickness(10, 0, 0, 0); browse.Margin = new Thickness(8, 0, 0, 0);
             U.At(sr, test, 1); U.At(sr, browse, 2);
-            var repeat = new ToggleRow("كرّر الصوت لحد ما ترد على التنبيه", "لحد دقيقة بالكتير", st.RepeatSound);
+            var repeat = new ToggleRow(L.T("كرّر الصوت لحد ما ترد على التنبيه", "Repeat the sound until you respond"), L.T("لحد دقيقة بالكتير", "Up to one minute"), st.RepeatSound);
             repeat.Margin = new Thickness(0, 14, 0, 0);
             repeat.Changed += () => { st.RepeatSound = repeat.On; Store.Save(); };
-            Add(In(Box("التنبيهات", U.Label("صوت التنبيه"), sr, repeat)));
+            Add(In(Box(L.T("التنبيهات", "Alerts"), U.Label(L.T("صوت التنبيه", "Alert sound")), sr, repeat)));
 
             // ---- startup
-            var auto = new ToggleRow("شغّل البرنامج مع الويندوز", "عشان ميفوتكش أي تنبيه حتى لو نسيت تفتحه", st.AutoStart);
+            var auto = new ToggleRow(L.T("شغّل البرنامج مع الويندوز", "Start with Windows"), L.T("عشان ميفوتكش أي تنبيه حتى لو نسيت تفتحه", "So you never miss an alert, even if you forget to open it"), st.AutoStart);
             if (Store.TestMode) auto.SetEnabled(false);
             auto.Changed += () =>
             {
@@ -606,12 +620,12 @@ namespace PaymentReminder
                     Installer.SetAutoStart(auto.On, Installer.IsInstalledCopy() || !IO.File.Exists(Installer.InstalledExe) ? Installer.SelfPath : Installer.InstalledExe);
                     st.AutoStart = auto.On; Store.Save();
                 }
-                catch (Exception ex) { main.Toast("مقدرتش أغير الإعداد: " + ex.Message, true); }
+                catch (Exception ex) { main.Toast(L.T("مقدرتش أغير الإعداد: ", "Couldn't change the setting: ") + ex.Message, true); }
             };
-            var startup = Box("التشغيل", auto);
+            var startup = Box(L.T("التشغيل", "Startup"), auto);
             if (!Store.TestMode && !Installer.IsInstalledCopy())
             {
-                var inst = U.Primary("تثبيت البرنامج على الجهاز");
+                var inst = U.Primary(L.T("تثبيت البرنامج على الجهاز", "Install on this computer"));
                 inst.HorizontalAlignment = HorizontalAlignment.Left;
                 inst.Margin = new Thickness(0, 14, 0, 0);
                 inst.Click += () => Ctl.I.InstallNow();
@@ -620,26 +634,26 @@ namespace PaymentReminder
             Add(In(startup));
 
             // ---- data
-            var folder = U.Ghost("فتح مجلد البيانات");
+            var folder = U.Ghost(L.T("فتح مجلد البيانات", "Open data folder"));
             folder.Click += () => { try { System.Diagnostics.Process.Start("explorer.exe", "\"" + Store.Dir + "\""); } catch { } };
-            var export = U.Ghost("نسخة احتياطية");
+            var export = U.Ghost(L.T("نسخة احتياطية", "Backup"));
             export.Click += Export;
-            var import = U.Ghost("استرجاع نسخة");
+            var import = U.Ghost(L.T("استرجاع نسخة", "Restore backup"));
             import.Click += Import;
             export.Margin = new Thickness(8, 0, 0, 0); import.Margin = new Thickness(8, 0, 0, 0);
             var row = U.Row(folder, export, import);
-            var note = U.M(U.Wrap("بياناتك متخزنة على جهازك بس، في: " + Store.Dir, 12.5, Th.Dim), 0, 12, 0, 0);
-            Add(In(Box("البيانات", row, note)));
+            var note = U.M(U.Wrap(L.T("بياناتك متخزنة على جهازك بس، في: ", "Your data is stored only on this computer, in: ") + Store.Dir, 12.5, Th.Dim), 0, 12, 0, 0);
+            Add(In(Box(L.T("البيانات", "Data"), row, note)));
 
-            Add(In(U.M(U.T("مواعيد الدفع — الإصدار 3.0", 12.5, Th.Dim), 4, 6, 0, 0)));
+            Add(In(U.M(U.T(L.T("مواعيد الدفع — الإصدار 3.1", "Payment Reminder — version 3.1"), 12.5, Th.Dim), 4, 6, 0, 0)));
         }
 
         void Export()
         {
             var d = new Microsoft.Win32.SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "payment-reminder-backup-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json" };
             if (d.ShowDialog(Window.GetWindow(this)) != true) return;
-            try { Store.Save(); IO.File.Copy(Store.FilePath, d.FileName, true); Ctl.I.Main.Toast("اتعملت النسخة الاحتياطية ✓", false); }
-            catch (Exception ex) { Ctl.I.Main.Toast("حصلت مشكلة: " + ex.Message, true); }
+            try { Store.Save(); IO.File.Copy(Store.FilePath, d.FileName, true); Ctl.I.Main.Toast(L.T("اتعملت النسخة الاحتياطية ✓", "Backup saved ✓"), false); }
+            catch (Exception ex) { Ctl.I.Main.Toast(L.T("حصلت مشكلة: ", "Something went wrong: ") + ex.Message, true); }
         }
 
         void Import()
@@ -652,16 +666,16 @@ namespace PaymentReminder
                 data = Store.Deserialize(IO.File.ReadAllText(d.FileName, System.Text.Encoding.UTF8));
                 Store.Normalize(data);
             }
-            catch (Exception ex) { Ctl.I.Main.Toast("الملف ده مش نسخة صالحة: " + ex.Message, true); return; }
-            Dialogs.Confirm("استرجاع النسخة دي؟",
-                "هيتم استبدال كل الاشتراكات والجروبات الحالية باللي في النسخة (" + D.SubsText(data.Subs.Count(x => x.Active)) + ").", "استرجع", false, () =>
+            catch (Exception ex) { Ctl.I.Main.Toast(L.T("الملف ده مش نسخة صالحة: ", "This file is not a valid backup: ") + ex.Message, true); return; }
+            Dialogs.Confirm(L.T("استرجاع النسخة دي؟", "Restore this backup?"),
+                L.T("هيتم استبدال كل الاشتراكات والجروبات الحالية باللي في النسخة (", "All current subscriptions and groups will be replaced by the ones in the backup (") + D.SubsText(data.Subs.Count(x => x.Active)) + ").", L.T("استرجع", "Restore"), false, () =>
                 {
                     Store.Data.Groups = data.Groups;
                     Store.Data.Subs = data.Subs;
                     Store.Data.History = data.History;
                     Ctl.I.Main.GoHome();
                     Ctl.I.Changed();
-                    Ctl.I.Main.Toast("تم الاسترجاع ✓", false);
+                    Ctl.I.Main.Toast(L.T("تم الاسترجاع ✓", "Restored ✓"), false);
                 });
         }
     }
@@ -676,11 +690,11 @@ namespace PaymentReminder
             int year = DateTime.Now.Year;
             var totals = Store.Data.History.Where(x => D.Parse(x.PaidAt).Year == year)
                 .GroupBy(x => x.Currency).Select(g => D.Money(g.Sum(x => x.Amount), g.Key)).ToList();
-            Add(Header(null, "سجل المدفوعات", "إجمالي المدفوع في " + year + ": " + (totals.Count > 0 ? string.Join(" + ", totals) : "لسه مفيش")));
+            Add(Header(null, L.T("سجل المدفوعات", "Payment history"), L.T("إجمالي المدفوع في ", "Total paid in ") + year + ": " + (totals.Count > 0 ? string.Join(" + ", totals) : L.T("لسه مفيش", "nothing yet"))));
             var items = Store.Data.History.OrderByDescending(x => x.PaidAt).Take(300).ToList();
-            if (items.Count == 0) { Add(In(Empty("لسه مفيش مدفوعات متسجلة. لما تدوس \"تم الدفع\" على أي اشتراك هيظهر هنا."))); return; }
+            if (items.Count == 0) { Add(In(Empty(L.T("لسه مفيش مدفوعات متسجلة. لما تدوس \"تم الدفع\" على أي اشتراك هيظهر هنا.", "No payments recorded yet. When you click \"Paid\" on a subscription it shows up here.")))); return; }
 
-            var head = Grid4(U.T("الاشتراك", 12.5, Th.Dim), U.T("المبلغ", 12.5, Th.Dim), U.T("كان مستحق", 12.5, Th.Dim), U.T("اتدفع", 12.5, Th.Dim));
+            var head = Grid4(U.T(L.T("الاشتراك", "Subscription"), 12.5, Th.Dim), U.T(L.T("المبلغ", "Amount"), 12.5, Th.Dim), U.T(L.T("كان مستحق", "Was due"), 12.5, Th.Dim), U.T(L.T("اتدفع", "Paid on"), 12.5, Th.Dim));
             head.Margin = new Thickness(18, 0, 18, 8);
             Add(head);
             foreach (var p in items)
@@ -691,7 +705,7 @@ namespace PaymentReminder
                 var name = U.Col(U.Ell(U.T(p.Name, 14.5, Th.Text, FontWeights.SemiBold)));
                 if (grp != null) name.Children.Add(U.Ell(U.T(Store.PathOf(grp), 12, Th.Dim)));
                 UIElement paidEl = p.Auto
-                    ? (UIElement)new Border { Background = Th.B(Th.AutoChip), CornerRadius = new CornerRadius(99), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, Child = U.T("تجديد تلقائي", 12, Th.Auto) }
+                    ? (UIElement)new Border { Background = Th.B(Th.AutoChip), CornerRadius = new CornerRadius(99), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, Child = U.T(L.T("تجديد تلقائي", "Auto-renewed"), 12, Th.Auto) }
                     : U.T(paid == DateTime.MinValue ? "" : D.Short(paid), 13.5, Th.SoftText);
                 var row = Grid4(name, U.T(D.Money(p.Amount, p.Currency), 14.5, Th.Text, FontWeights.SemiBold),
                                 U.T(due == DateTime.MinValue ? "" : D.Short(due), 13.5, Th.Muted), paidEl);

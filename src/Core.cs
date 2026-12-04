@@ -22,8 +22,8 @@ using WF = System.Windows.Forms;
 
 [assembly: AssemblyTitle("Payment Reminder")]
 [assembly: AssemblyProduct("Payment Reminder")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyFileVersion("3.1.0.0")]
 
 namespace PaymentReminder
 {
@@ -112,6 +112,7 @@ namespace PaymentReminder
         public bool InstallAsked { get; set; }
         public bool TrayHintShown { get; set; }
         public bool ShowTotals { get; set; }
+        public string Lang { get; set; }   // "ar" / "en"
         public Settings() { RepeatSound = true; ShowTotals = true; }
     }
 
@@ -125,15 +126,29 @@ namespace PaymentReminder
         public AppData() { Version = 0; Groups = new List<Group>(); Subs = new List<Subscription>(); History = new List<Payment>(); Settings = new Settings(); }
     }
 
+    // ===================================================================== Language
+    static class L
+    {
+        public static bool En;
+        public static readonly CultureInfo Us = new CultureInfo("en-US");
+        public static string T(string ar, string en) { return En ? en : ar; }
+        public static System.Windows.FlowDirection Dir
+        {
+            get { return En ? System.Windows.FlowDirection.LeftToRight : System.Windows.FlowDirection.RightToLeft; }
+        }
+    }
+
     // ===================================================================== Dates & text helpers
     static class D
     {
         const string Fmt = "yyyy-MM-dd HH:mm";
-        public static readonly string[] Months = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
-        public static readonly string[] Days = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
+        static readonly string[] Months = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
+        static readonly string[] Days = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
         public static readonly string[] RecCodes = { "once", "weekly", "monthly", "quarterly", "semiannual", "yearly", "days" };
         static readonly string[] RecNames = { "مرة واحدة", "أسبوعي", "شهري", "كل 3 شهور", "كل 6 شهور", "سنوي", "كل كام يوم" };
+        static readonly string[] RecNamesEn = { "One time", "Weekly", "Monthly", "Every 3 months", "Every 6 months", "Yearly", "Every few days" };
         public static readonly string[] Currencies = { "ليرة", "دولار", "يورو", "بيتكوين" };
+        static readonly string[] CurrenciesEn = { "Lira", "USD", "EUR", "BTC" };
         public const string BTC = "بيتكوين";
 
         public static DateTime Parse(string s)
@@ -143,16 +158,32 @@ namespace PaymentReminder
             return DateTime.MinValue;
         }
         public static string Str(DateTime d) { return d.ToString(Fmt, CultureInfo.InvariantCulture); }
-        public static string Pretty(DateTime d) { return Days[(int)d.DayOfWeek] + " " + d.Day + " " + Months[d.Month - 1] + " " + d.Year; }
-        public static string Short(DateTime d) { return d.Day + " " + Months[d.Month - 1] + " " + d.Year; }
-        public static string DayMonth(DateTime d) { return Days[(int)d.DayOfWeek] + " " + d.Day + " " + Months[d.Month - 1]; }
+        public static string MonthName(int m) { return L.En ? L.Us.DateTimeFormat.GetMonthName(m) : Months[m - 1]; }
+        public static string MonthShort(int m) { return L.En ? L.Us.DateTimeFormat.GetAbbreviatedMonthName(m) : Months[m - 1]; }
+        public static string Pretty(DateTime d)
+        {
+            if (L.En) return d.ToString("dddd, MMMM d, yyyy", L.Us);
+            return Days[(int)d.DayOfWeek] + " " + d.Day + " " + Months[d.Month - 1] + " " + d.Year;
+        }
+        public static string Short(DateTime d)
+        {
+            if (L.En) return d.ToString("MMM d, yyyy", L.Us);
+            return d.Day + " " + Months[d.Month - 1] + " " + d.Year;
+        }
+        public static string DayMonth(DateTime d)
+        {
+            if (L.En) return d.ToString("ddd, MMM d", L.Us);
+            return Days[(int)d.DayOfWeek] + " " + d.Day + " " + Months[d.Month - 1];
+        }
         public static string Time12(DateTime d)
         {
+            if (L.En) return d.ToString("h:mm tt", L.Us);
             int h = d.Hour % 12; if (h == 0) h = 12;
             return h + ":" + d.Minute.ToString("00") + (d.Hour < 12 ? " ص" : " م");
         }
         public static string DaysText(int n)
         {
+            if (L.En) return n == 1 ? "1 day" : n + " days";
             if (n == 1) return "يوم";
             if (n == 2) return "يومين";
             if (n >= 3 && n <= 10) return n + " أيام";
@@ -160,6 +191,7 @@ namespace PaymentReminder
         }
         public static string SubsText(int n)
         {
+            if (L.En) return n == 0 ? "No subscriptions" : (n == 1 ? "1 subscription" : n + " subscriptions");
             if (n == 0) return "مفيش اشتراكات";
             if (n == 1) return "اشتراك واحد";
             if (n == 2) return "اشتراكين";
@@ -168,6 +200,7 @@ namespace PaymentReminder
         }
         public static string DatesText(int n)
         {
+            if (L.En) return n == 1 ? "1 payment" : n + " payments";
             if (n == 1) return "ميعاد واحد";
             if (n == 2) return "ميعادين";
             if (n >= 3 && n <= 10) return n + " مواعيد";
@@ -175,6 +208,7 @@ namespace PaymentReminder
         }
         public static string GroupsText(int n)
         {
+            if (L.En) return n == 1 ? "1 sub-group" : n + " sub-groups";
             if (n == 1) return "جروب فرعي واحد";
             if (n == 2) return "جروبين فرعيين";
             if (n >= 3 && n <= 10) return n + " جروبات فرعية";
@@ -189,10 +223,16 @@ namespace PaymentReminder
             if (c == "") return Currencies[0];
             return c;
         }
+        public static string CurName(string c)
+        {
+            if (!L.En) return c;
+            int i = Array.IndexOf(Currencies, c);
+            return i >= 0 ? CurrenciesEn[i] : c;
+        }
         public static string Money(decimal a, string cur)
         {
             string fmt = cur == BTC ? "#,0.########" : "#,0.##";
-            return a.ToString(fmt, CultureInfo.InvariantCulture) + " " + cur;
+            return a.ToString(fmt, CultureInfo.InvariantCulture) + " " + CurName(cur);
         }
         // Converts Arabic-Indic digits and separators, then parses
         public static string Latin(string s)
@@ -217,9 +257,14 @@ namespace PaymentReminder
         // -------- recurrence
         public static string CycleName(Subscription s)
         {
-            if (s.Recurrence == "days") return s.CycleDays == 1 ? "كل يوم" : "كل " + DaysText(Math.Max(1, s.CycleDays));
+            if (s.Recurrence == "days")
+            {
+                int n = Math.Max(1, s.CycleDays);
+                if (L.En) return n == 1 ? "Every day" : "Every " + n + " days";
+                return n == 1 ? "كل يوم" : "كل " + DaysText(n);
+            }
             int i = Array.IndexOf(RecCodes, s.Recurrence);
-            return i >= 0 ? RecNames[i] : s.Recurrence;
+            return i >= 0 ? (L.En ? RecNamesEn[i] : RecNames[i]) : s.Recurrence;
         }
         public static double MonthlyFactor(Subscription s)
         {
@@ -316,9 +361,9 @@ namespace PaymentReminder
         public static string RenewText(DateTime due, DateTime now)
         {
             int cal = CalDays(due, now);
-            if (cal >= 2) return "يتجدد بعد " + DaysText(cal);
-            if (cal == 1) return "يتجدد بكرة";
-            return "يتجدد النهارده";
+            if (cal >= 2) return L.T("يتجدد بعد ", "Renews in ") + DaysText(cal);
+            if (cal == 1) return L.T("يتجدد بكرة", "Renews tomorrow");
+            return L.T("يتجدد النهارده", "Renews today");
         }
         public static string Status(DateTime due, DateTime now)
         {
@@ -326,13 +371,13 @@ namespace PaymentReminder
             if (t.TotalSeconds <= 0)
             {
                 int late = (now.Date - due.Date).Days;
-                if (late <= 0) return "ميعاد الدفع النهارده! (الساعة " + Time12(due) + ")";
-                return "متأخر " + DaysText(late) + " عن ميعاده!";
+                if (late <= 0) return L.T("ميعاد الدفع النهارده! (الساعة ", "Due today! (at ") + Time12(due) + ")";
+                return L.En ? DaysText(late) + " overdue!" : "متأخر " + DaysText(late) + " عن ميعاده!";
             }
             int cal = CalDays(due, now);
-            if (cal == 0) return "النهارده الساعة " + Time12(due);
-            if (cal == 1) return "بكرة الساعة " + Time12(due);
-            return "بعد " + DaysText(cal) + " — " + DayMonth(due);
+            if (cal == 0) return L.T("النهارده الساعة ", "Today at ") + Time12(due);
+            if (cal == 1) return L.T("بكرة الساعة ", "Tomorrow at ") + Time12(due);
+            return L.T("بعد ", "In ") + DaysText(cal) + " — " + DayMonth(due);
         }
         public static string ShortStatus(Subscription s, DateTime now)
         {
@@ -341,12 +386,13 @@ namespace PaymentReminder
             if (due <= now)
             {
                 int late = (now.Date - due.Date).Days;
-                return late <= 0 ? "ميعاده النهارده!" : "متأخر " + DaysText(late);
+                if (late <= 0) return L.T("ميعاده النهارده!", "Due today!");
+                return L.En ? DaysText(late) + " late" : "متأخر " + DaysText(late);
             }
             int cal = CalDays(due, now);
-            if (cal == 0) return "النهارده " + Time12(due);
-            if (cal == 1) return "بكرة";
-            return "بعد " + DaysText(cal);
+            if (cal == 0) return L.T("النهارده ", "Today ") + Time12(due);
+            if (cal == 1) return L.T("بكرة", "Tomorrow");
+            return L.T("بعد ", "In ") + DaysText(cal);
         }
         public static string LeftText(Subscription s, DateTime now)
         {
@@ -354,11 +400,14 @@ namespace PaymentReminder
             if (due <= now)
             {
                 int late = (now.Date - due.Date).Days;
-                return late <= 0 ? "ميعاده النهارده" : "عدّى ميعاده بـ " + DaysText(late);
+                if (late <= 0) return L.T("ميعاده النهارده", "Due today");
+                return L.En ? DaysText(late) + " past due" : "عدّى ميعاده بـ " + DaysText(late);
             }
             int cal = CalDays(due, now);
-            string left = cal == 0 ? "فاضل ساعات" : "فاضل " + DaysText(cal);
-            if (s.Recurrence == "days") left += " من " + s.CycleDays;
+            string left;
+            if (L.En) left = cal == 0 ? "Hours left" : DaysText(cal) + " left";
+            else left = cal == 0 ? "فاضل ساعات" : "فاضل " + DaysText(cal);
+            if (s.Recurrence == "days") left += L.T(" من ", " of ") + s.CycleDays;
             return left;
         }
         public static string StatusHex(Subscription s, DateTime now)
@@ -375,8 +424,8 @@ namespace PaymentReminder
     // ===================================================================== Pre-UI message boxes
     static class Msg
     {
-        const WF.MessageBoxOptions Rtl = WF.MessageBoxOptions.RtlReading | WF.MessageBoxOptions.RightAlign;
-        const string Title = "مواعيد الدفع";
+        static WF.MessageBoxOptions Rtl { get { return L.En ? 0 : WF.MessageBoxOptions.RtlReading | WF.MessageBoxOptions.RightAlign; } }
+        static string Title { get { return L.T("مواعيد الدفع", "Payment Reminder"); } }
         public static bool Ask(string t)
         {
             return WF.MessageBox.Show(t, Title, WF.MessageBoxButtons.YesNo, WF.MessageBoxIcon.Question, WF.MessageBoxDefaultButton.Button1, Rtl) == WF.DialogResult.Yes;
@@ -422,6 +471,12 @@ namespace PaymentReminder
                 string backup = FilePath + ".v" + Math.Max(1, oldVersion) + "-backup";
                 try { if (!File.Exists(backup)) File.Copy(FilePath, backup, false); } catch { }
             }
+            if (Data.Settings.Lang != "ar" && Data.Settings.Lang != "en")
+            {
+                Data.Settings.Lang = existed || CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? "ar" : "en";
+                existed = false;
+            }
+            L.En = Data.Settings.Lang == "en";
             if (!existed || oldVersion < CurrentVersion) Save();
         }
 
