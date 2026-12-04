@@ -62,7 +62,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la out
-          gh release create "${GITHUB_REF_NAME}" out/* --repo "${GITHUB_REPOSITORY}" --prerelease \
+          find out -type f
+          mapfile -t files < <(find out -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \))
+          gh release create "${GITHUB_REF_NAME}" "${files[@]}" --repo "${GITHUB_REPOSITORY}" --prerelease \
             --title "${GITHUB_REF_NAME} — Tauri (Windows + Ubuntu)" \
             --notes "النسخة الجديدة (Tauri) لويندوز وأوبنتو. Windows: ملف setup.exe — Ubuntu: ملف .deb أو .AppImage"
