@@ -1,0 +1,596 @@
+// Pages and dialogs.
+import { D, T, L, Store, Finder, CURRENCIES, BTC, PAL, hex, due, newGroup } from './core.js';
+import { h, txt, icon, btn, ibtn, link, pills, toggleRow, segmented, select, dateField, popover, menuItem, modal, closeModal, toast, stagger, countUp, shake } from './ui.js';
+import { C, VERSION } from './ctx.js';
+import { native, isApp } from './backend.js';
+import * as Sound from './sound.js';
+
+// ===================================================================== shared bits
+function header(pre, title, sub, ...actions) {
+  return h('div.head', null,
+    h('div.grow', null,
+      pre ? h('div.h-pre', null, pre) : null,
+      h('div.h1', null, title),
+      sub ? h('div.h-sub', null, sub) : null),
+    actions.length ? h('div.row', null, actions) : null);
+}
+function crumbs(current, parent) {
+  return h('div.crumbs', null,
+    link(T('الرئيسية', 'Home'), () => C.goHome()),
+    parent ? [txt('›'), link(parent.Name, () => C.openGroup(parent.Id))] : null,
+    txt('›'), txt(current));
+}
+const empty = text => h('div.empty', null, text);
+const section = text => h('div.section', null, text);
+
+function statusPill(s, now, cls = 'status') {
+  const color = D.statusColor(s, now);
+  const el = h('span.' + cls, { style: { color, background: `color-mix(in srgb, ${color} 14%, transparent)` } }, D.shortStatus(s, now));
+  if (D.statusKey(s, now) === 'late') el.classList.add('pulse');
+  return el;
+}
+function payBtn(s, small) {
+  const b = btn(T('تم الدفع', 'Paid'), 'green' + (small ? ' small' : ''), () => C.askPay(s, b));
+  return b;
+}
+function badge(d) { return h('div.badge', null, h('b', null, d.getDate()), h('small', null, D.monthShort(d.getMonth()))); }
+
+// full card used on group / search pages
+export function subCard(s, now, showPath, anim) {
+  const d = due(s);
+  const color = D.statusColor(s, now);
+  const g = Store.groupOf(s);
+  const card = h('div.card.lift.sub', { 'data-sub': s.Id });
+  const info = h('div', { style: { minWidth: 0 } },
+    h('div.name.ell', null, s.Name),
+    h('div.chips', null,
+      h('span.chip', null, D.cycleName(s)),
+      s.AutoRenew ? h('span.chip.auto', null, T('بيتجدد تلقائي', 'Auto-renews')) : null,
+      showPath && g ? h('span.dim', { style: { fontSize: '12px', marginInlineStart: '4px' } }, Store.pathOf(g)) : null),
+    s.Notes ? h('div.notes.ell', { title: s.Notes }, s.Notes.split('\n')[0]) : null);
+  const money = h('div.money', null, h('b', null, D.money(s.Amount, s.Currency)), h('span', { style: { color } }, D.shortStatus(s, now)));
+  const acts = h('div.acts', null,
+    !s.AutoRenew ? payBtn(s, true) : null,
+    ibtn('edit', T('تعديل', 'Edit'), () => C.edit(s)),
+    ibtn('trash', T('حذف', 'Delete'), () => C.deleteSub(s)));
+  card.append(h('div.top', null, info, money, acts));
+  if (s.Recurrence !== 'once') {
+    const fill = h('i', { style: { background: color } });
+    card.append(h('div.bar', null, fill));
+    const w = (D.progress(s, now) * 100).toFixed(1) + '%';
+    if (anim) requestAnimationFrame(() => requestAnimationFrame(() => fill.style.width = w));
+    else { fill.style.transition = 'none'; fill.style.width = w; }
+  }
+  card.append(h('div.bottom', null, h('span', null, D.leftText(s, now)), h('span', null, T('الميعاد: ', 'Due: ') + D.dayMonth(d) + ' • ' + D.time12(d))));
+  return card;
+}
+
+// ===================================================================== Home
+const collapsed = new Set(), expanded = new Set();
+
+export class HomePage {
+  constructor() { this.key = 'home'; }
+  build(anim) {
+    const now = new Date();
+    const subs = Store.active();
+    const body = h('div.page-body');
+    const soon = subs.filter(s => due(s) <= D.addDays(now, 7)).length;
+    const title = soon === 0 ? T('أهلاً بيك، مفيش مواعيد الأسبوع ده', 'Welcome! Nothing due this week')
+      : T('أهلاً بيك، عندك ', 'Welcome! You have ') + D.datesText(soon) + T(' الأسبوع ده', ' this week');
+    body.append(header(D.pretty(now), title, null, btn(T('+ اشتراك جديد', '+ New subscription'), 'primary', () => C.addNew(null))));
+
+    const manual = subs.filter(s => !s.AutoRenew);
+    const week = manual.filter(s => due(s) > now && due(s) <= D.addDays(now, 7)).length;
+    const late = manual.filter(s => due(s) <= now).length;
+    const auto = subs.filter(s => s.AutoRenew).length;
+    const totals = D.totalsRaw(subs);
+    const stats = h('div.stats');
+    const stat = (label, value, color, sub, i) => {
+      const v = h('div.val', { style: { color } });
+      const c = h('div.card.lift.stat', { vars: { '--glow': color === 'var(--text)' ? 'var(--accent)' : color } }, h('div.label', null, label), v, h('div.sub.ell', null, sub));
+      if (Array.isArray(value)) {
+        v.classList.add('multi');
+        if (!value.length) v.textContent = '0';
+        value.forEach((t, k) => {
+          const line = h('div');
+          v.append(line);
+          if (anim) countUp(line, t.value, x => D.money(t.cur === BTC ? x : Math.round(x), t.cur), 1000 + k * 150);
+          else line.textContent = D.money(t.value, t.cur);
+        });
+      } else if (anim) countUp(v, value, x => String(Math.round(x)), 700);
+      else v.textContent = value;
+      if (anim) stagger(c, i, 70);
+      stats.append(c);
+    };
+    stat(T('الالتزامات الشهرية', 'Monthly commitments'), totals, 'var(--text)', T('تقريباً، لكل الاشتراكات المتكررة', 'Approx., for all recurring items'), 0);
+    stat(T('مستحق خلال أسبوع', 'Due within a week'), week, 'var(--amber)', week ? T('محتاج تدفعهم قريب', 'To pay soon') : T('مفيش حاجة قريبة', 'Nothing coming up'), 1);
+    stat(T('متأخر', 'Overdue'), late, late ? 'var(--red)' : 'var(--ok)', late ? T('عدّى ميعادهم ولسه متدفعوش', 'Past due and not paid yet') : T('كله متدفع في ميعاده', 'Everything is paid on time'), 2);
+    stat(T('بيتجدد تلقائي', 'Auto-renews'), auto, 'var(--auto)', T('مش محتاج تعمل حاجة', 'Nothing to do'), 3);
+    body.append(stats);
+
+    const byGroup = Store.data.Settings.HomeView !== 'date';
+    body.append(h('div.row', { style: { marginBottom: '14px' } },
+      h('div.section.grow', { style: { margin: 0 } }, T('اللي جاي قريب', 'Coming up')),
+      subs.length ? segmented([['group', T('حسب الجروب', 'By group')], ['date', T('حسب التاريخ', 'By date')]], byGroup ? 'group' : 'date',
+        v => { Store.data.Settings.HomeView = v; C.save(); C.refresh(true); }) : null));
+
+    if (!subs.length) { body.append(stagger(empty(T('لسه مفيش اشتراكات. دوس "+ اشتراك جديد" وابدأ.', 'No subscriptions yet. Click "+ New subscription" to start.')), 0)); return body; }
+    let i = 0;
+    if (!byGroup) {
+      for (const s of [...subs].sort((a, b) => due(a) - due(b)).slice(0, 12)) body.append(anim ? stagger(this.dateRow(s, now), i++) : this.dateRow(s, now));
+      return body;
+    }
+    const horizon = D.addDays(D.dateOnly(now), 15);
+    const near = subs.filter(s => due(s) < horizon);
+    if (!near.length) { body.append(empty(T('مفيش مواعيد في الأسبوعين الجايين.', 'Nothing due in the next two weeks.'))); return body; }
+    const groups = new Map();
+    for (const s of near) {
+      const t = Store.top(Store.groupOf(s));
+      const k = t ? t.Id : '';
+      if (!groups.has(k)) groups.set(k, { top: t, items: [] });
+      groups.get(k).items.push(s);
+    }
+    const list = [...groups.values()].map(x => (x.items.sort((a, b) => due(a) - due(b)), x)).sort((a, b) => due(a.items[0]) - due(b.items[0]));
+    for (const g of list) body.append(anim ? stagger(this.groupBlock(g.top, g.items, now), i++, 80) : this.groupBlock(g.top, g.items, now));
+    body.append(h('div.dim', { style: { fontSize: '12.5px', margin: '2px 4px' } }, T('بيظهر هنا المتأخر واللي ميعاده خلال أسبوعين.', 'Showing overdue items and anything due in the next two weeks.')));
+    return body;
+  }
+
+  groupBlock(top, items, now) {
+    const gid = top ? top.Id : '';
+    const color = top ? Store.colorOf(top) : hex(PAL[7]);
+    const isClosed = collapsed.has(gid);
+    const chev = icon('chevron', 15, 2.5, 'chev' + (isClosed ? ' closed' : ''));
+    const late = items.filter(s => !s.AutoRenew && due(s) <= now).length;
+    const soon = items.filter(s => !s.AutoRenew && due(s) > now && due(s) <= D.addDays(now, 3)).length;
+    const pill = (text, color) => h('span.pill', { style: { color, background: `color-mix(in srgb, ${color} 15%, transparent)` } }, text);
+    const head = h('div.gblock-head', null,
+      h('div', { style: { display: 'grid', placeItems: 'center', color: 'var(--muted2)' } }, chev),
+      h('div', { style: { minWidth: 0 } },
+        h('div.gblock-title', null, h('i.dot', { style: { background: color, width: '11px', height: '11px' } }), h('span.ell', null, top ? top.Name : T('بدون جروب', 'No group'))),
+        h('div.gblock-sub.ell', null, D.subsText(items.length) + ' • ' + D.sumText(items))),
+      h('div.row', { style: { gap: 0 } }, late ? pill(late + ' ' + T('متأخر', 'overdue'), 'var(--red)') : null, soon ? pill(soon + ' ' + T('خلال 3 أيام', 'in 3 days'), 'var(--orange)') : null),
+      h('div', { style: { marginInlineStart: '14px' } }, link(T('فتح الجروب', 'Open group'), () => gid && C.openGroup(gid))));
+
+    const inner = h('div', { style: { paddingBottom: '6px' } });
+    const parts = new Map();
+    for (const s of items) { if (!parts.has(s.GroupId)) parts.set(s.GroupId, []); parts.get(s.GroupId).push(s); }
+    const ordered = [...parts.entries()].sort((a, b) => (a[0] === gid ? -1 : b[0] === gid ? 1 : due(a[1][0]) - due(b[1][0])));
+    const multi = ordered.length > 1 || (ordered.length === 1 && ordered[0][0] !== gid);
+    for (const [pg, list] of ordered) {
+      if (multi) {
+        const sg = Store.g(pg);
+        const own = pg === gid || !sg;
+        inner.append(h('div.sublabel' + (own ? '' : '.click'), { onclick: own ? null : () => C.openGroup(sg.Id), title: own ? null : T('فتح ', 'Open ') + sg.Name },
+          own ? T('في الجروب نفسه', 'Directly in this group') : sg.Name, h('span.dim', null, list.length + '  •  ' + D.sumText(list))));
+      }
+      const pk = gid + '/' + pg;
+      const limit = expanded.has(pk) ? Infinity : 4;
+      list.slice(0, limit).forEach(s => inner.append(this.line(s, now)));
+      if (list.length > limit) {
+        const rest = list.slice(limit);
+        const more = h('div.more', null, link(T('+ عرض ', '+ Show ') + rest.length + T(' كمان', ' more'), () => {
+          expanded.add(pk);
+          rest.forEach((s, k) => { const ln = this.line(s, now); stagger(ln, k, 35); more.before(ln); });
+          more.remove();
+        }));
+        inner.append(more);
+      }
+    }
+    const coll = h('div.collapse' + (isClosed ? '.closed' : ''), null, inner);
+    head.addEventListener('click', () => {
+      const close = !collapsed.has(gid);
+      close ? collapsed.add(gid) : collapsed.delete(gid);
+      chev.classList.toggle('closed', close);
+      coll.classList.toggle('closed', close);
+    });
+    return h('div.card.gblock', { vars: { '--gc': color } }, head, coll);
+  }
+
+  line(s, now) {
+    const d = due(s);
+    const meta = D.cycleName(s) + (s.AutoRenew ? ' • ' + T('بيتجدد تلقائي', 'Auto-renews') : '') + (s.Notes ? ' • ' + s.Notes.split('\n')[0] : '');
+    return h('div.line', { 'data-sub': s.Id, onclick: () => C.edit(s), title: T('تعديل', 'Edit') },
+      badge(d),
+      h('div.info', null, h('div.name.ell', null, s.Name), h('div.meta.ell', null, meta)),
+      h('div.amt', null, D.money(s.Amount, s.Currency)),
+      statusPill(s, now),
+      s.AutoRenew ? h('span') : payBtn(s, true));
+  }
+
+  dateRow(s, now) {
+    const d = due(s), g = Store.groupOf(s);
+    return h('div.card.lift.drow', { 'data-sub': s.Id, onclick: () => C.openGroup(s.GroupId) },
+      badge(d),
+      h('div.info', null, h('div.name.ell', null, s.Name),
+        h('div.meta.ell', null, h('span', { style: { color: Store.colorOf(g) } }, '● '), Store.pathOf(g) + ' • ' + D.cycleName(s))),
+      h('div.amt', null, D.money(s.Amount, s.Currency)),
+      statusPill(s, now),
+      !s.AutoRenew && d <= D.addDays(now, 7) ? payBtn(s, false) : h('span'));
+  }
+}
+
+// ===================================================================== Group
+export class GroupPage {
+  constructor(gid) { this.gid = gid; this.key = gid; }
+  build(anim) {
+    const body = h('div.page-body');
+    const g = Store.g(this.gid);
+    if (!g) { body.append(empty(T('الجروب ده مبقاش موجود.', 'This group no longer exists.'))); return body; }
+    const now = new Date();
+    const parent = g.ParentId ? Store.g(g.ParentId) : null;
+    body.append(crumbs(g.Name, parent));
+    const deep = Store.subsIn(g, true);
+    const color = Store.colorOf(g);
+    let stats = D.subsText(deep.length);
+    const tot = D.totals(deep);
+    if (tot.length) stats += ' • ' + tot.join(' + ') + T(' / شهرياً', ' / month');
+    if (g.DefaultCycle === 'd28') stats += T(' • الجديد هنا كل 28 يوم', ' • new items: every 28 days');
+    body.append(h('div.row', { style: { marginBottom: '24px', gap: '14px' } },
+      h('div.gtile', { style: { background: color }, vars: { '--gc': color } }),
+      h('div.grow', null, h('div.h1', { style: { margin: 0, fontSize: '28px' } }, g.Name), h('div.h-sub', null, stats)),
+      btn(T('تعديل', 'Edit'), 'ghost', () => C.editGroup(g), 'edit'),
+      btn(T('حذف', 'Delete'), 'danger-ghost', () => C.deleteGroup(g), 'trash'),
+      btn(T('+ اشتراك هنا', '+ Add here'), 'primary', () => C.addNew(g.Id))));
+    let i = 0;
+    if (!g.ParentId) {
+      const kids = Store.kids(g.Id);
+      if (kids.length) body.append(h('div.muted2', { style: { fontSize: '14px', fontWeight: 600, marginBottom: '10px' } }, T('الجروبات الفرعية', 'Sub-groups')));
+      const tiles = h('div.tiles');
+      for (const k of kids) {
+        const ks = Store.subsIn(k, false), kt = D.totals(ks).join(' + ');
+        const t = h('div.card.lift.tile', { onclick: () => C.openGroup(k.Id) }, h('div.t.ell', null, k.Name), h('div.s.ell', null, D.subsText(ks.length) + (kt ? ' • ' + kt : '')));
+        tiles.append(anim ? stagger(t, i++) : t);
+      }
+      const add = h('div.card.tile.add', { onclick: () => C.addGroup(g.Id), style: { minHeight: kids.length ? '74px' : '48px', width: 'auto' } }, icon('plus', 15, 2.2), T('جروب فرعي جوّه ', 'Sub-group in ') + g.Name);
+      tiles.append(anim ? stagger(add, i++) : add);
+      body.append(tiles);
+    }
+    const list = (g.ParentId ? Store.subsIn(g, false) : deep).sort((a, b) => due(a) - due(b));
+    body.append(section(T('الاشتراكات', 'Subscriptions')));
+    if (!list.length) body.append(empty(T('مفيش اشتراكات هنا لسه.', 'No subscriptions here yet.')));
+    for (const s of list) { const c = subCard(s, now, s.GroupId !== g.Id, anim); body.append(anim ? stagger(c, i++) : c); }
+    return body;
+  }
+}
+
+// ===================================================================== Add / edit subscription
+const CYCLES = () => [
+  ['monthly', T('شهري', 'Monthly')], ['d28', T('كل 28 يوم', 'Every 28 days')], ['yearly', T('سنوي', 'Yearly')], ['days', T('كل X يوم', 'Every X days')],
+  ['weekly', T('أسبوعي', 'Weekly')], ['quarterly', T('كل 3 شهور', 'Every 3 months')], ['semiannual', T('كل 6 شهور', 'Every 6 months')], ['once', T('مرة واحدة', 'One time')],
+];
+export class EditPage {
+  constructor(s, isNew) { this.s = s; this.isNew = isNew; this.key = 'edit'; this.noRefresh = true; this.narrow = true; }
+  footer() {
+    return h('div.inner', null,
+      btn(T('حفظ', 'Save'), 'primary big', () => this.save()),
+      btn(T('إلغاء', 'Cancel'), 'ghost', () => C.back()),
+      h('div.grow'),
+      this.isNew ? null : btn(T('حذف الاشتراك', 'Delete subscription'), 'danger-ghost', () => C.deleteSub(this.s), 'trash'));
+  }
+  build(anim) {
+    const S = this.s;
+    const body = h('div.page-body.narrow');
+    body.append(crumbs(this.isNew ? T('اشتراك جديد', 'New subscription') : T('تعديل', 'Edit'), null));
+    body.append(h('div.h1.ell', { style: { marginBottom: '22px', fontSize: '28px' } }, this.isNew ? T('اشتراك جديد', 'New subscription') : T('تعديل: ', 'Edit: ') + S.Name));
+    const field = (label, ...el) => h('div.field', null, h('label.label', null, label), el);
+    const card = h('div.card.form-card');
+
+    this.tName = h('input.input', { value: S.Name, maxlength: 120 });
+    card.append(field(T('الاسم', 'Name'), this.tName));
+
+    const opts = [];
+    for (const t of Store.tops()) { opts.push([t.Id, t.Name]); for (const k of Store.kids(t.Id)) opts.push([k.Id, t.Name + ' › ' + k.Name, 'kidopt']); }
+    let cycleTouched = false;
+    this.dGroup = select(opts, S.GroupId, v => {
+      if (this.isNew && !cycleTouched) { this.pCyc.set(Store.defaultCycleFor(v) === 'd28' ? 'd28' : 'monthly'); this.updateCycle(); }
+    });
+    card.append(field(T('الجروب', 'Group'), this.dGroup));
+
+    const amt = S.Amount === 0 && this.isNew ? '' : String(+S.Amount.toFixed(S.Currency === BTC ? 8 : 2));
+    this.tAmount = h('input.input', { value: amt, inputmode: 'decimal', dir: 'ltr', style: { textAlign: L.en ? 'left' : 'right' } });
+    this.pCur = pills(CURRENCIES.map(c => [c, D.curName(c)]), [S.Currency], false);
+    card.append(h('div', { style: { display: 'grid', gridTemplateColumns: '200px 1fr', gap: '18px' } },
+      field(T('المبلغ', 'Amount'), this.tAmount), field(T('العملة', 'Currency'), this.pCur)));
+
+    const code = S.Recurrence === 'days' ? (S.CycleDays === 28 ? 'd28' : 'days') : S.Recurrence;
+    this.pCyc = pills(CYCLES(), [code], false, () => { cycleTouched = true; this.updateCycle(); });
+    this.tDays = h('input.input', { value: S.Recurrence === 'days' && S.CycleDays !== 28 ? S.CycleDays : 30, style: { width: '90px', textAlign: 'center' }, inputmode: 'numeric' });
+    this.daysBox = h('div.row', { style: { margin: '10px 0 0' } }, txt(T('كل', 'Every'), 'muted'), this.tDays, txt(T('يوم (بتتحسب من يوم الدفع)', 'days (counted from the payment day)'), 'muted'));
+    this.hint = h('div.hint');
+    card.append(field(T('بيتكرر', 'Repeats'), this.pCyc, this.daysBox, this.hint));
+
+    const d = due(S) || D.addDays(D.dateOnly(new Date()), 7);
+    this.fDate = dateField(d, null);
+    this.tTime = h('input.input', { value: D.hhmm(due(S) ? d : new Date(2000, 0, 1, 10, 0)), dir: 'ltr', style: { textAlign: 'center' }, title: T('الساعة بنظام 24 ساعة، مثلاً 10:00 أو 21:30', '24-hour time, e.g. 10:00 or 21:30') });
+    card.append(field(this.isNew ? T('أول ميعاد دفع', 'First due date') : T('ميعاد الدفع الجاي', 'Next due date'),
+      h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 130px', gap: '12px' } }, this.fDate, this.tTime)));
+
+    this.tgAuto = toggleRow(T('بيتجدد تلقائي', 'Auto-renews'), T('مش هتحتاج تدوس "تم الدفع" كل مرة — بيتسجل لوحده', 'No need to click "Paid" each time — it is recorded automatically'), S.AutoRenew);
+    card.append(h('div.field', null, this.tgAuto));
+
+    this.pRem = pills([['7', T('قبلها بأسبوع', 'A week before')], ['3', T('قبلها بـ 3 أيام', '3 days before')], ['1', T('قبلها بيوم', 'A day before')], ['0', T('في نفس الميعاد', 'At due time')]],
+      S.Reminders.map(String), true);
+    card.append(field(T('نبّهني', 'Remind me'), this.pRem));
+
+    this.tNotes = h('textarea.input', { value: S.Notes });
+    card.append(field(T('ملاحظات (اختياري)', 'Notes (optional)'), this.tNotes));
+
+    body.append(anim ? stagger(card, 1) : card);
+    this.updateCycle();
+    if (this.isNew) setTimeout(() => this.tName.focus(), 80);
+    return body;
+  }
+  updateCycle() {
+    const c = this.pCyc.value || 'monthly';
+    this.daysBox.style.display = c === 'days' ? '' : 'none';
+    const hints = {
+      d28: T('الـ 28 يوم بتبدأ تتحسب من يوم ما تدوس "تم الدفع" — ولو نسيت تسجّل في نفس اليوم، تقدر تختار اليوم اللي دفعت فيه فعلاً.', 'The 28 days start counting from when you click "Paid" — if you forgot to record it that day, you can pick the day you actually paid.'),
+      days: T('زي الـ 28 يوم: العدّ بيبدأ من يوم الدفع اللي بتسجله.', 'Like the 28-day cycle: counting starts from the payment day you record.'),
+      monthly: T('بيتجدد في نفس اليوم من كل شهر.', 'Renews on the same day every month.'),
+      once: T('بعد ما تدفع هيتشال من القايمة ويتسجل في سجل المدفوعات.', 'Once paid, it is removed from the list and saved in the payment history.'),
+    };
+    this.hint.textContent = hints[c] || '';
+    this.hint.style.display = hints[c] ? '' : 'none';
+    if (c === 'once') { this.tgAuto.on = false; this.tgAuto.setEnabled(false); } else this.tgAuto.setEnabled(true);
+  }
+  save() {
+    const S = this.s;
+    const name = this.tName.value.trim();
+    if (!name) { toast(T('اكتب اسم الاشتراك الأول', 'Enter a subscription name first'), true); return shake(this.tName); }
+    const amount = D.amount(this.tAmount.value);
+    if (amount === null) { toast(T('المبلغ مش مظبوط — اكتب رقم بس', 'Invalid amount — numbers only'), true); return shake(this.tAmount); }
+    const cyc = this.pCyc.value || 'monthly';
+    let days = 28;
+    if (cyc === 'days') {
+      days = parseInt(D.latin(this.tDays.value), 10);
+      if (!(days >= 1 && days <= 400)) { toast(T('عدد الأيام لازم يبقى رقم من 1 لـ 400', 'Days must be a number from 1 to 400'), true); return shake(this.tDays); }
+    }
+    const tm = D.time(this.tTime.value);
+    if (!tm) { toast(T('الساعة مش مظبوطة (مثال: 10:00 أو 21:30)', 'Invalid time (e.g. 10:00 or 21:30)'), true); return shake(this.tTime); }
+    if (!Store.g(this.dGroup.value)) { toast(T('اختار جروب للاشتراك', 'Choose a group'), true); return; }
+    const dt = this.fDate.value;
+    const d = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), tm[0], tm[1]);
+    const oldDue = S.NextDue;
+    S.Name = name; S.Amount = amount; S.Currency = this.pCur.value || CURRENCIES[0]; S.GroupId = this.dGroup.value;
+    if (cyc === 'd28') { S.Recurrence = 'days'; S.CycleDays = 28; }
+    else if (cyc === 'days') { S.Recurrence = 'days'; S.CycleDays = days; }
+    else S.Recurrence = cyc;
+    S.AutoRenew = cyc !== 'once' && this.tgAuto.on;
+    S.Reminders = this.pRem.values.map(Number).sort((a, b) => b - a);
+    S.Notes = this.tNotes.value.trim();
+    S.NextDue = D.str(d); S.AnchorDay = d.getDate();
+    if (this.isNew || S.NextDue !== oldDue) { S.Fired = []; S.SnoozeUntil = null; S.LastOverdueNotice = null; }
+    C.saveEdit(S, this.isNew);
+  }
+}
+
+// ===================================================================== Settings
+export class SettingsPage {
+  constructor() { this.key = 'settings'; this.narrow = true; }
+  build(anim) {
+    const st = Store.data.Settings;
+    const body = h('div.page-body.narrow');
+    body.append(h('div.h1', { style: { marginBottom: '22px', fontSize: '28px' } }, T('الإعدادات', 'Settings')));
+    let i = 0;
+    const box = (title, ...items) => { const b = h('div.card.box', null, h('h3', null, title), items); body.append(anim ? stagger(b, i++, 70) : b); return b; };
+
+    box(T('اللغة', 'Language'), pills([['ar', 'العربية'], ['en', 'English']], [st.Lang], false, v => {
+      if (v && v !== st.Lang) { st.Lang = v; C.save(); C.applyLanguage(); }
+    }));
+
+    const sounds = Sound.SOUNDS();
+    if (st.Sound && !Sound.isSynth(st.Sound)) sounds.unshift([st.Sound, st.Sound.split(/[\\/]/).pop() + T(' (ملف خاص)', ' (custom file)')]);
+    const cur = st.Sound || 'synth:chime';
+    const dd = select(sounds, cur, v => { st.Sound = v; C.save(); Sound.play(v, false); toast(T('اتغير صوت التنبيه', 'Alert sound changed')); });
+    const test = btn(T('تجربة', 'Test'), 'ghost', () => Sound.play(dd.value, false), 'play');
+    const file = btn(T('ملف...', 'File...'), 'ghost', async () => {
+      const p = await native.pickOpen(T('اختار ملف صوت', 'Choose a sound file'), T('ملفات صوت', 'Sound files'), ['wav', 'mp3', 'ogg', 'm4a']);
+      if (p) { st.Sound = p; C.save(); C.refresh(false); toast(T('اتغير صوت التنبيه', 'Alert sound changed')); Sound.play(p, false); }
+    });
+    if (!isApp) file.disabled = true;
+    const repeat = toggleRow(T('كرّر الصوت لحد ما ترد على التنبيه', 'Repeat the sound until you respond'), T('لحد دقيقة بالكتير', 'Up to one minute'), st.RepeatSound, on => { st.RepeatSound = on; C.save(); });
+    repeat.style.marginTop = '14px';
+    box(T('التنبيهات', 'Alerts'), h('label.label', null, T('صوت التنبيه', 'Alert sound')),
+      h('div', { style: { display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '10px' } }, dd, test, file), repeat);
+
+    const auto = toggleRow(T('شغّل البرنامج مع الجهاز', 'Start with the computer'), T('عشان ميفوتكش أي تنبيه حتى لو نسيت تفتحه', 'So you never miss an alert, even if you forget to open it'), st.AutoStart, async on => {
+      try { await native.autostartSet(on); st.AutoStart = on; C.save(); }
+      catch (e) { auto.on = !on; toast(T('مقدرتش أغير الإعداد: ', 'Couldn\'t change the setting: ') + e, true); }
+    });
+    native.autostartGet().then(v => { if (v !== null && isApp) { auto.on = v; if (st.AutoStart !== v) { st.AutoStart = v; C.save(); } } });
+    box(T('التشغيل', 'Startup'), auto);
+
+    box(T('البيانات', 'Data'),
+      h('div.row', { style: { flexWrap: 'wrap' } },
+        btn(T('فتح مجلد البيانات', 'Open data folder'), 'ghost', () => native.openDir(), 'folder'),
+        btn(T('نسخة احتياطية', 'Backup'), 'ghost', () => this.exportData(), 'download'),
+        btn(T('استرجاع نسخة', 'Restore backup'), 'ghost', () => this.importData(), 'upload')),
+      h('div.dim', { style: { fontSize: '12.5px', marginTop: '12px', lineHeight: 1.6 } }, T('بياناتك متخزنة على جهازك بس، في: ', 'Your data is stored only on this computer, in: ') + Store.dir));
+
+    body.append(h('div.dim', { style: { fontSize: '12.5px', margin: '6px 4px' } }, T('مواعيد الدفع — الإصدار ', 'Payment Reminder — version ') + VERSION));
+    return body;
+  }
+  async exportData() {
+    const p = await native.pickSave(T('حفظ نسخة احتياطية', 'Save a backup'), 'payment-reminder-backup-' + D.dayKey(new Date()) + '.json');
+    if (!p) return;
+    try { await native.writeText(p, JSON.stringify(Store.data)); toast(T('اتعملت النسخة الاحتياطية ✓', 'Backup saved ✓')); }
+    catch (e) { toast(T('حصلت مشكلة: ', 'Something went wrong: ') + e, true); }
+  }
+  async importData() {
+    const p = await native.pickOpen(T('اختار ملف النسخة', 'Choose the backup file'), 'JSON', ['json']);
+    if (!p) return;
+    let data;
+    try { data = Store.normalize(JSON.parse(await native.readText(p))); }
+    catch (e) { toast(T('الملف ده مش نسخة صالحة: ', 'This file is not a valid backup: ') + e, true); return; }
+    confirmDialog(T('استرجاع النسخة دي؟', 'Restore this backup?'),
+      T('هيتم استبدال كل الاشتراكات والجروبات الحالية باللي في النسخة (', 'All current subscriptions and groups will be replaced by the ones in the backup (') + D.subsText(data.Subs.filter(x => x.Active).length) + ').',
+      T('استرجع', 'Restore'), false, () => {
+        Store.data.Groups = data.Groups; Store.data.Subs = data.Subs; Store.data.History = data.History;
+        C.goHome(); C.changed(); toast(T('تم الاسترجاع ✓', 'Restored ✓'));
+      });
+  }
+}
+
+// ===================================================================== History
+function payHead() {
+  return h('div.htable', null, h('div.hhead', null, h('span', null, T('الاشتراك', 'Subscription')), h('span', null, T('المبلغ', 'Amount')), h('span', null, T('كان مستحق', 'Was due')), h('span', null, T('اتدفع', 'Paid on'))));
+}
+function payRow(p) {
+  const d = D.parse(p.DueDate), paid = D.parse(p.PaidAt);
+  const sub = Store.data.Subs.find(x => x.Id === p.SubId), g = sub ? Store.groupOf(sub) : null;
+  return h('div.htable', null, h('div.card.hrow', null,
+    h('div', { style: { minWidth: 0 } }, h('div.ell', { style: { fontWeight: 600, fontSize: '14.5px' } }, p.Name), g ? h('div.ell.dim', { style: { fontSize: '12px' } }, Store.pathOf(g)) : null),
+    h('span', { style: { fontWeight: 600, fontSize: '14.5px' } }, D.money(p.Amount, p.Currency)),
+    h('span.muted', { style: { fontSize: '13.5px' } }, d ? D.short(d) : ''),
+    p.Auto ? h('span', null, h('span.chip.auto', null, T('تجديد تلقائي', 'Auto-renewed'))) : h('span', { style: { color: 'var(--soft-text)', fontSize: '13.5px' } }, paid ? D.short(paid) : '')));
+}
+export class HistoryPage {
+  constructor() { this.key = 'history'; }
+  build(anim) {
+    const body = h('div.page-body');
+    const year = new Date().getFullYear();
+    const map = new Map();
+    for (const p of Store.data.History) { const d = D.parse(p.PaidAt); if (d && d.getFullYear() === year) map.set(p.Currency, (map.get(p.Currency) || 0) + p.Amount); }
+    const totals = [...map.entries()].map(([c, v]) => D.money(Math.round(v * 1e8) / 1e8, c));
+    body.append(header(null, T('سجل المدفوعات', 'Payment history'), T('إجمالي المدفوع في ', 'Total paid in ') + year + ': ' + (totals.length ? totals.join(' + ') : T('لسه مفيش', 'nothing yet'))));
+    const items = [...Store.data.History].sort((a, b) => (b.PaidAt || '').localeCompare(a.PaidAt || '')).slice(0, 300);
+    if (!items.length) { body.append(empty(T('لسه مفيش مدفوعات متسجلة. لما تدوس "تم الدفع" على أي اشتراك هيظهر هنا.', 'No payments recorded yet. When you click "Paid" on a subscription it shows up here.'))); return body; }
+    body.append(payHead());
+    items.forEach((p, i) => { const r = payRow(p); body.append(anim && i < 30 ? stagger(r, i, 25) : r); });
+    return body;
+  }
+}
+
+// ===================================================================== Search
+export class SearchPage {
+  constructor(q) { this.q = q || ''; this.key = 'search'; }
+  build(anim) {
+    const body = h('div.page-body');
+    const now = new Date(), toks = Finder.tokens(this.q);
+    const groups = Store.data.Groups.filter(g => Finder.group(g, toks)).sort((a, b) => Store.pathOf(a).localeCompare(Store.pathOf(b)));
+    const subs = Store.active().filter(s => Finder.sub(s, toks)).sort((a, b) => due(a) - due(b));
+    const pays = Store.data.History.filter(p => Finder.pay(p, toks)).sort((a, b) => (b.PaidAt || '').localeCompare(a.PaidAt || ''));
+    const total = groups.length + subs.length;
+    const parts = [];
+    if (subs.length) parts.push(D.subsText(subs.length));
+    if (groups.length) parts.push(D.groupsText(groups.length));
+    if (pays.length) parts.push(pays.length + T(' في سجل المدفوعات', ' in payment history'));
+    body.append(header(T('بحث', 'Search'), '“' + this.q.trim() + '”', parts.length ? parts.join(' • ') : T('مفيش نتايج', 'No results')));
+    if (!total && !pays.length) { body.append(empty(T('مفيش حاجة بالاسم ده. جرّب كلمة تانية، أو جزء من الاسم، أو المبلغ.', 'Nothing matches. Try another word, part of a name, or an amount.'))); return body; }
+    let i = 0;
+    if (groups.length) {
+      body.append(h('div.muted2', { style: { fontSize: '14px', fontWeight: 600, marginBottom: '10px' } }, T('الجروبات', 'Groups')));
+      const tiles = h('div.tiles');
+      for (const g of groups) {
+        const gs = Store.subsIn(g, !g.ParentId), kt = D.totals(gs).join(' + ');
+        const t = h('div.card.lift.tile', { style: { width: '250px' }, onclick: () => C.openGroup(g.Id) },
+          h('div.row', { style: { gap: '9px' } }, h('i.dot', { style: { background: Store.colorOf(g) } }), h('div.t.ell', null, Store.pathOf(g))),
+          h('div.s.ell', { style: { marginInlineStart: '19px' } }, D.subsText(gs.length) + (kt ? ' • ' + kt : '')));
+        tiles.append(anim ? stagger(t, i++) : t);
+      }
+      body.append(tiles);
+    }
+    if (subs.length) {
+      body.append(section(T('الاشتراكات', 'Subscriptions')));
+      for (const s of subs) { const c = subCard(s, now, true, anim); body.append(anim ? stagger(c, i++) : c); }
+    }
+    if (pays.length) {
+      body.append(h('div.section', { style: { marginTop: subs.length ? '18px' : 0 } }, T('في سجل المدفوعات', 'In payment history')));
+      body.append(payHead());
+      pays.slice(0, 50).forEach(p => body.append(payRow(p)));
+    }
+    return body;
+  }
+}
+
+// ===================================================================== Dialogs
+export function payDialog(s, origin) {
+  const today = D.dateOnly(new Date());
+  let other = false;
+  const optToday = h('button.opt.on', { type: 'button' }, T('دفعت النهارده (', 'I paid today (') + D.dayMonth(today) + ')');
+  const optOther = h('button.opt', { type: 'button' }, T('دفعت في يوم تاني ونسيت أسجّل', 'I paid on another day and forgot to record it'));
+  const date = dateField(D.addDays(today, -1), today, () => upd());
+  const dateBox = h('div', { style: { display: 'none', marginBottom: '4px' } }, h('div.muted', { style: { fontSize: '13px', margin: '2px 0 8px' } }, T('دفعت يوم كام؟', 'Which day did you pay?')), date);
+  const info = h('div.infobox');
+  const upd = () => {
+    optToday.classList.toggle('on', !other); optOther.classList.toggle('on', other);
+    dateBox.style.display = other ? '' : 'none';
+    const paid = other ? date.value : today;
+    const next = D.nextAfterPay(s, paid);
+    if (s.Recurrence === 'once') info.textContent = T('ده دفع لمرة واحدة، فهيتشال من القايمة ويتسجل في سجل المدفوعات.', 'This is a one-time payment, so it will be removed from the list and saved in the history.');
+    else if (s.Recurrence === 'days') info.textContent = T('الـ ', 'The ') + s.CycleDays + T(' يوم هتتحسب من يوم الدفع (', ' days are counted from the payment day (') + D.dayMonth(paid) + T(')، فالميعاد الجاي: ', '), so the next due date is: ') + D.pretty(next);
+    else info.textContent = T('الميعاد الجاي: ', 'Next due date: ') + D.pretty(next);
+  };
+  optToday.onclick = () => { other = false; upd(); };
+  optOther.onclick = () => { other = true; upd(); dateBox.classList.remove('in'); stagger(dateBox, 0); };
+  const ok = btn(T('تأكيد', 'Confirm'), 'green', () => {
+    const now = new Date();
+    const paid = other ? new Date(date.value.getFullYear(), date.value.getMonth(), date.value.getDate(), now.getHours(), now.getMinutes()) : now;
+    C.markPaid(s, paid, origin);
+  });
+  ok.style.padding = '13px';
+  modal([
+    h('h2', null, T('تأكيد الدفع', 'Confirm payment')),
+    h('div.muted.ell', { style: { margin: '6px 0 18px', fontSize: '14px' } }, h('bdi', null, s.Name), ' • ', h('bdi', null, D.money(s.Amount, s.Currency))),
+    optToday, optOther, dateBox, info,
+    h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
+  ], { width: 470, defaultBtn: ok });
+  upd();
+}
+
+export function confirmDialog(title, text, okText, danger, act) {
+  const ok = btn(okText, danger ? 'danger' : 'primary', () => { closeModal(); act(); });
+  modal([
+    h('h2', null, title),
+    h('div', { style: { marginTop: '10px', color: danger ? '#C9A3AE' : 'var(--muted)', fontSize: '14.5px', lineHeight: 1.6 } }, text),
+    h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
+  ], { width: 440, danger, defaultBtn: ok });
+}
+
+export function groupDialog(g, parentId) {
+  const isNew = !g;
+  const parent = isNew ? Store.g(parentId) : Store.g(g.ParentId);
+  const kid = !!parent;
+  const title = isNew ? (kid ? T('جروب فرعي جوّه "', 'Sub-group in "') + parent.Name + '"' : T('جروب جديد', 'New group')) : T('تعديل الجروب', 'Edit group');
+  const name = h('input.input', { value: isNew ? '' : g.Name, maxlength: 60 });
+  let color = isNew ? PAL[Store.tops().length % PAL.length] : g.ColorArgb;
+  const content = [h('h2', { style: { marginBottom: '18px' } }, title), h('label.label', null, T('الاسم', 'Name')), name,
+    h('div.dim', { style: { fontSize: '12.5px', marginTop: '6px' } }, kid ? T('مثلاً: حساب Hetzner، حساب Contabo', 'e.g. Hetzner account, Contabo account') : T('مثلاً: التليفون، السيرفرات، الاشتراكات', 'e.g. Phone, Servers, Subscriptions'))];
+  let cyc = null;
+  if (!kid) {
+    const sw = h('div.swatches');
+    for (const c of PAL) {
+      const b = h('button' + (c === color ? '.on' : ''), { type: 'button', onclick: () => { color = c; sw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); } }, h('i', { style: { background: hex(c) } }));
+      sw.append(b);
+    }
+    cyc = pills([['', T('شهرية', 'Monthly')], ['d28', T('كل 28 يوم (زي خطوط التليفون)', 'Every 28 days (like phone lines)')]], [isNew ? '' : (g.DefaultCycle || '')], false);
+    content.push(h('label.label', { style: { marginTop: '18px' } }, T('اللون', 'Color')), sw,
+      h('label.label', { style: { marginTop: '18px' } }, T('الاشتراكات الجديدة فيه بتبقى', 'New subscriptions here are')), cyc);
+  } else content.push(h('div.muted2', { style: { fontSize: '12.5px', marginTop: '14px' } }, T('الجروب الفرعي بياخد لون ونوع تجديد الجروب الأساسي.', 'A sub-group uses the main group\'s color and renewal type.')));
+  const ok = btn(isNew ? T('إنشاء', 'Create') : T('حفظ', 'Save'), 'primary', () => {
+    const n = name.value.trim();
+    if (!n) { toast(T('اكتب اسم الجروب', 'Enter a group name'), true); return shake(name); }
+    let target = g;
+    if (isNew) {
+      target = newGroup({ Name: n, ParentId: kid ? parent.Id : null, ColorArgb: kid ? parent.ColorArgb : color });
+      Store.data.Groups.push(target);
+      if (kid) parent.Expanded = true;
+    }
+    target.Name = n;
+    if (!kid) { target.ColorArgb = color; target.DefaultCycle = cyc ? cyc.value || '' : ''; }
+    closeModal(); C.changed();
+    toast(isNew ? T('اتعمل الجروب "', 'Created group "') + n + '" ✓' : T('اتحفظ ✓', 'Saved ✓'));
+  });
+  content.push(h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())));
+  modal(content, { width: 460, defaultBtn: ok });
+}
+
+export function groupMenu(g, anchor) {
+  const items = [];
+  if (!g.ParentId) items.push(menuItem(T('+ جروب فرعي جوّاه', '+ Sub-group inside'), () => C.addGroup(g.Id)));
+  items.push(menuItem(T('+ اشتراك جديد هنا', '+ New subscription here'), () => C.addNew(g.Id)));
+  items.push(menuItem(T('تعديل الجروب', 'Edit group'), () => C.editGroup(g)));
+  items.push(menuItem(T('حذف الجروب', 'Delete group'), () => C.deleteGroup(g), 'red'));
+  popover(anchor, h('div', null, items), { width: 210 });
+}

@@ -17,6 +17,8 @@ use tauri_plugin_opener::OpenerExt;
 
 const TRAY_ID: &str = "tray";
 const ALERT_W: f64 = 480.0;
+#[cfg(windows)]
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 
 #[derive(Serialize)]
 struct Loaded {
@@ -208,7 +210,12 @@ async fn alerts_show(app: AppHandle, height: f64) -> Result<(), String> {
     let h = height.max(60.0).min(940.0);
     let w = match app.get_webview_window("alerts") {
         Some(w) => w,
-        None => WebviewWindowBuilder::new(&app, "alerts", WebviewUrl::App("alert.html".into()))
+        None => {
+            let b = WebviewWindowBuilder::new(&app, "alerts", WebviewUrl::App("alert.html".into()));
+            // must match the main window's args, or WebView2 refuses to share its environment
+            #[cfg(windows)]
+            let b = b.additional_browser_args(BROWSER_ARGS);
+            b
             .title("Payment Reminder")
             .inner_size(ALERT_W, h)
             .decorations(false)
@@ -220,7 +227,8 @@ async fn alerts_show(app: AppHandle, height: f64) -> Result<(), String> {
             .visible(false)
             .shadow(false)
             .build()
-            .map_err(|e| e.to_string())?,
+            .map_err(|e| e.to_string())?
+        }
     };
     let _ = w.set_size(LogicalSize::new(ALERT_W, h));
     let monitor = w

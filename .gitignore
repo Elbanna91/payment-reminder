@@ -6,3 +6,4 @@ tauri/src-tauri/target/
 tauri/src-tauri/gen/
 tauri/src-tauri/icons/
 tauri/src/dev/
+.claude/
