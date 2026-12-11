@@ -345,6 +345,7 @@ function onAlertAction(id, action, mins) {
 }
 
 // ---------------- tray
+const idle = () => document.documentElement.classList.contains('idle');
 function updateTray() {
   const next = [...Store.active()].sort((a, b) => due(a) - due(b))[0];
   let tip = T('مواعيد الدفع', 'Payment Reminder');
@@ -397,10 +398,22 @@ async function init() {
 
   listen('tick', () => {
     checkReminders();
+    // while hidden, only check reminders; the lists are redrawn when the window comes back
+    if (idle()) { st.stale = true; return; }
     if (++st.ticks % 4 === 0 && !modalOpen() && !(document.activeElement instanceof HTMLInputElement)) C.refreshAll();
   });
+  // pause looping animations whenever the window is hidden or in the background
+  const setIdle = on => {
+    document.documentElement.classList.toggle('idle', on);
+    if (!on && st.stale && !modalOpen()) { st.stale = false; C.refreshAll(); }
+  };
+  setIdle(document.hidden || !document.hasFocus());
+  window.addEventListener('focus', () => setIdle(false));
+  window.addEventListener('blur', () => setIdle(true));
+  document.addEventListener('visibilitychange', () => setIdle(document.hidden || !document.hasFocus()));
   listen('menu-new', () => C.addNew(null));
   listen('main-hidden', () => {
+    document.documentElement.classList.add('idle');
     if (Store.data.Settings.TrayHintShown) return;
     Store.data.Settings.TrayHintShown = true; C.save();
     st.alerts = st.alerts.filter(x => x !== 'info:tray'); st.alerts.push('info:tray'); sendAlerts();

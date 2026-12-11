@@ -31,15 +31,14 @@ input, textarea { user-select: text; }
 
 /* ---------------------------------------------------------------- ambient background */
 .ambient { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
-.ambient i { position: absolute; width: 620px; height: 620px; border-radius: 50%; filter: blur(110px); opacity: .16; }
-.ambient i:nth-child(1) { background: #4F6BFF; top: -260px; inset-inline-end: -120px; animation: drift1 26s ease-in-out infinite alternate; }
-.ambient i:nth-child(2) { background: #A78BFA; bottom: -320px; inset-inline-start: 20%; opacity: .10; animation: drift2 32s ease-in-out infinite alternate; }
-@keyframes drift1 { to { transform: translate(-140px, 120px) scale(1.15); } }
-@keyframes drift2 { to { transform: translate(160px, -90px) scale(.9); } }
+/* soft color glows: pre-blurred gradients that never move, so they cost nothing after the first paint */
+.ambient i { position: absolute; width: 900px; height: 900px; border-radius: 50%; }
+.ambient i:nth-child(1) { background: radial-gradient(circle, #4F6BFF2E 0%, #4F6BFF10 38%, transparent 68%); top: -420px; inset-inline-end: -260px; }
+.ambient i:nth-child(2) { background: radial-gradient(circle, #A78BFA1F 0%, #A78BFA0A 38%, transparent 68%); bottom: -480px; inset-inline-start: 12%; }
 
 /* ---------------------------------------------------------------- layout */
 #app { position: relative; z-index: 1; display: grid; grid-template-columns: 272px 1fr; height: 100vh; }
-.side { background: color-mix(in srgb, var(--side) 92%, transparent); border-inline-end: 1px solid var(--side-border); padding: 22px 14px 14px; display: flex; flex-direction: column; min-height: 0; backdrop-filter: blur(8px); }
+.side { background: color-mix(in srgb, var(--side) 92%, transparent); border-inline-end: 1px solid var(--side-border); padding: 22px 14px 14px; display: flex; flex-direction: column; min-height: 0; }
 .main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .page { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
 .page-body { padding: 30px 38px 70px; max-width: 1400px; }
@@ -328,3 +327,6 @@ textarea.input { height: 84px; padding: 9px 12px; resize: vertical; line-height:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* window hidden in the tray or not in front: stop every looping animation */
+html.idle .pulse, html.idle .logo .mark svg { animation-play-state: paused; }
