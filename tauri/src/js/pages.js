@@ -51,6 +51,7 @@ export function subCard(s, now, showPath, anim) {
   const money = h('div.money', null, h('b', null, D.money(s.Amount, s.Currency)), h('span', { style: { color } }, D.shortStatus(s, now)));
   const acts = h('div.acts', null,
     !s.AutoRenew ? payBtn(s, true) : null,
+    ibtn('download', T('تصدير Excel للاشتراك ده', 'Export this one to Excel'), () => C.exportExcel({ subId: s.Id })),
     ibtn('edit', T('تعديل', 'Edit'), () => C.edit(s)),
     ibtn('trash', T('حذف', 'Delete'), () => C.deleteSub(s)));
   card.append(h('div.top', null, info, money, acts));
@@ -150,7 +151,9 @@ export class HomePage {
         h('div.gblock-title', null, h('i.dot', { style: { background: color, width: '11px', height: '11px' } }), h('span.ell', null, top ? top.Name : T('بدون جروب', 'No group'))),
         h('div.gblock-sub.ell', null, D.subsText(items.length) + ' • ' + D.sumText(items))),
       h('div.row', { style: { gap: 0 } }, late ? pill(late + ' ' + T('متأخر', 'overdue'), 'var(--red)') : null, soon ? pill(soon + ' ' + T('خلال 3 أيام', 'in 3 days'), 'var(--orange)') : null),
-      h('div', { style: { marginInlineStart: '14px' } }, link(T('فتح الجروب', 'Open group'), () => gid && C.openGroup(gid))));
+      h('div.row', { style: { marginInlineStart: '14px', gap: '16px' } },
+        payable(items).length > 1 ? link(T('ادفع كذا مرة واحدة', 'Pay several'), () => C.payMany(items, (top ? top.Name : '') + T(' — اللي جاي قريب', ' — coming up'))) : null,
+        link(T('فتح الجروب', 'Open group'), () => gid && C.openGroup(gid))));
 
     const inner = h('div', { style: { paddingBottom: '6px' } });
     const parts = new Map();
@@ -162,7 +165,8 @@ export class HomePage {
         const sg = Store.g(pg);
         const own = pg === gid || !sg;
         inner.append(h('div.sublabel' + (own ? '' : '.click'), { onclick: own ? null : () => C.openGroup(sg.Id), title: own ? null : T('فتح ', 'Open ') + sg.Name },
-          own ? T('في الجروب نفسه', 'Directly in this group') : sg.Name, h('span.dim', null, list.length + '  •  ' + D.sumText(list))));
+          own ? T('في الجروب نفسه', 'Directly in this group') : sg.Name, h('span.dim', null, list.length + '  •  ' + D.sumText(list)),
+          !own && payable(list).length > 1 ? h('span', { style: { marginInlineStart: 'auto' } }, link(T('ادفعهم مع بعض', 'Pay these together'), () => C.payMany(list, Store.pathOf(sg)))) : null));
       }
       const pk = gid + '/' + pg;
       const limit = expanded.has(pk) ? Infinity : 4;
@@ -229,6 +233,8 @@ export class GroupPage {
     body.append(h('div.row', { style: { marginBottom: '24px', gap: '14px' } },
       h('div.gtile', { style: { background: color }, vars: { '--gc': color } }),
       h('div.grow', null, h('div.h1', { style: { margin: 0, fontSize: '28px' } }, g.Name), h('div.h-sub', null, stats)),
+      payable(deep).length > 1 ? btn(T('دفع مجمّع', 'Pay several'), 'ghost', () => C.payMany(g.ParentId ? Store.subsIn(g, false) : deep, Store.pathOf(g)), 'check') : null,
+      btn(T('Excel', 'Excel'), 'ghost', () => C.exportExcel({ gid: g.Id }), 'download'),
       btn(T('تعديل', 'Edit'), 'ghost', () => C.editGroup(g), 'edit'),
       btn(T('حذف', 'Delete'), 'danger-ghost', () => C.deleteGroup(g), 'trash'),
       btn(T('+ اشتراك هنا', '+ Add here'), 'primary', () => C.addNew(g.Id))));
@@ -405,7 +411,8 @@ export class SettingsPage {
       h('div.row', { style: { flexWrap: 'wrap' } },
         btn(T('فتح مجلد البيانات', 'Open data folder'), 'ghost', () => native.openDir(), 'folder'),
         btn(T('نسخة احتياطية', 'Backup'), 'ghost', () => this.exportData(), 'download'),
-        btn(T('استرجاع نسخة', 'Restore backup'), 'ghost', () => this.importData(), 'upload')),
+        btn(T('استرجاع نسخة', 'Restore backup'), 'ghost', () => this.importData(), 'upload'),
+        btn(T('تصدير Excel', 'Export to Excel'), 'ghost', () => C.exportExcel({}), 'download')),
       h('div.dim', { style: { fontSize: '12.5px', marginTop: '12px', lineHeight: 1.6 } }, T('بياناتك متخزنة على جهازك بس، في: ', 'Your data is stored only on this computer, in: ') + Store.dir));
 
     body.append(h('div.dim', { style: { fontSize: '12.5px', margin: '6px 4px' } }, T('مواعيد الدفع — الإصدار ', 'Payment Reminder — version ') + VERSION));
@@ -453,7 +460,8 @@ export class HistoryPage {
     const map = new Map();
     for (const p of Store.data.History) { const d = D.parse(p.PaidAt); if (d && d.getFullYear() === year) map.set(p.Currency, (map.get(p.Currency) || 0) + p.Amount); }
     const totals = [...map.entries()].map(([c, v]) => D.money(Math.round(v * 1e8) / 1e8, c));
-    body.append(header(null, T('سجل المدفوعات', 'Payment history'), T('إجمالي المدفوع في ', 'Total paid in ') + year + ': ' + (totals.length ? totals.join(' + ') : T('لسه مفيش', 'nothing yet'))));
+    body.append(header(null, T('سجل المدفوعات', 'Payment history'), T('إجمالي المدفوع في ', 'Total paid in ') + year + ': ' + (totals.length ? totals.join(' + ') : T('لسه مفيش', 'nothing yet')),
+      btn(T('تصدير Excel', 'Export to Excel'), 'primary', () => C.exportExcel({}), 'download')));
     const items = [...Store.data.History].sort((a, b) => (b.PaidAt || '').localeCompare(a.PaidAt || '')).slice(0, 300);
     if (!items.length) { body.append(empty(T('لسه مفيش مدفوعات متسجلة. لما تدوس "تم الدفع" على أي اشتراك هيظهر هنا.', 'No payments recorded yet. When you click "Paid" on a subscription it shows up here.'))); return body; }
     body.append(payHead());
@@ -539,6 +547,66 @@ export function payDialog(s, origin) {
   upd();
 }
 
+// pay several subscriptions in one go (e.g. all servers of one account)
+export function bulkPayDialog(list, title) {
+  const now = new Date(), today = D.dateOnly(now);
+  const subs = list.filter(s => s.Active && !s.AutoRenew).sort((a, b) => due(a) - due(b));
+  if (!subs.length) return toast(T('مفيش اشتراكات محتاجة دفع هنا', 'Nothing here needs paying'), true);
+  const soon = D.addDays(now, 7);
+  const sel = new Set(subs.filter(s => due(s) <= soon).map(s => s.Id));
+  if (!sel.size) subs.forEach(s => sel.add(s.Id));
+  let other = false;
+  const box = h('div.blist');
+  const count = h('span');
+  const allLink = link('', () => { if (sel.size === subs.length) sel.clear(); else subs.forEach(s => sel.add(s.Id)); paint(); });
+  const items = subs.map(s => {
+    const g = Store.groupOf(s);
+    const el = h('div.bitem', { onclick: () => { sel.has(s.Id) ? sel.delete(s.Id) : sel.add(s.Id); paint(); } },
+      h('span.bchk', null, icon('check', 13, 3.2)),
+      h('div.nm.ell', null, s.Name, h('small.ell', null, (g && g.ParentId ? g.Name + ' • ' : '') + D.shortStatus(s, now))),
+      h('span.am', null, D.money(s.Amount, s.Currency)),
+      statusDot(s, now));
+    el.dataset.id = s.Id;
+    box.append(el);
+    return el;
+  });
+  const optToday = h('button.opt.on', { type: 'button' }, T('دفعتهم النهارده (', 'I paid them today (') + D.dayMonth(today) + ')');
+  const optOther = h('button.opt', { type: 'button' }, T('دفعتهم في يوم تاني', 'I paid them on another day'));
+  const date = dateField(D.addDays(today, -1), today, () => { });
+  const dateBox = h('div', { style: { display: 'none', marginBottom: '10px' } }, date);
+  const ok = btn('', 'green', () => {
+    const chosen = subs.filter(s => sel.has(s.Id));
+    if (!chosen.length) return toast(T('اختار اشتراك واحد على الأقل', 'Choose at least one subscription'), true);
+    const t = new Date();
+    const paid = other ? new Date(date.value.getFullYear(), date.value.getMonth(), date.value.getDate(), t.getHours(), t.getMinutes()) : t;
+    C.markPaidMany(chosen, paid);
+  });
+  ok.style.padding = '13px';
+  const paint = () => {
+    items.forEach(el => el.classList.toggle('on', sel.has(el.dataset.id)));
+    const chosen = subs.filter(s => sel.has(s.Id));
+    count.textContent = T('اخترت ', 'Selected ') + chosen.length + T(' من ', ' of ') + subs.length + (chosen.length ? '  •  ' + D.sumText(chosen) : '');
+    allLink.textContent = sel.size === subs.length ? T('شيل الكل', 'Clear all') : T('اختار الكل', 'Select all');
+    ok.textContent = chosen.length ? T('تأكيد دفع ', 'Confirm paying ') + chosen.length : T('تأكيد', 'Confirm');
+    optToday.classList.toggle('on', !other); optOther.classList.toggle('on', other);
+    dateBox.style.display = other ? '' : 'none';
+  };
+  optToday.onclick = () => { other = false; paint(); };
+  optOther.onclick = () => { other = true; paint(); };
+  modal([
+    h('h2', null, T('دفع أكتر من اشتراك', 'Pay several at once')),
+    h('div.muted.ell', { style: { margin: '6px 0 14px', fontSize: '14px' } }, title),
+    h('div.bhead', null, count, allLink),
+    box,
+    optToday, optOther, dateBox,
+    h('div.dim', { style: { fontSize: '12.5px', margin: '2px 2px 4px', lineHeight: 1.6 } }, T('كل اشتراك هيتسجل في سجل المدفوعات، وميعاده الجاي هيتحسب لوحده.', 'Each one is saved in the payment history and its next due date is worked out.')),
+    h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
+  ], { width: 520, defaultBtn: ok });
+  paint();
+}
+function statusDot(s, now) { const c = D.statusColor(s, now); return h('i.dot', { style: { background: c, width: '9px', height: '9px' } }); }
+const payable = list => list.filter(s => s.Active && !s.AutoRenew);
+
 export function confirmDialog(title, text, okText, danger, act) {
   const ok = btn(okText, danger ? 'danger' : 'primary', () => { closeModal(); act(); });
   modal([
@@ -590,7 +658,9 @@ export function groupMenu(g, anchor) {
   const items = [];
   if (!g.ParentId) items.push(menuItem(T('+ جروب فرعي جوّاه', '+ Sub-group inside'), () => C.addGroup(g.Id)));
   items.push(menuItem(T('+ اشتراك جديد هنا', '+ New subscription here'), () => C.addNew(g.Id)));
+  if (payable(Store.subsIn(g, true)).length > 1) items.push(menuItem(T('دفع أكتر من اشتراك…', 'Pay several at once…'), () => C.payMany(Store.subsIn(g, true), Store.pathOf(g))));
+  items.push(menuItem(T('تصدير Excel…', 'Export to Excel…'), () => C.exportExcel({ gid: g.Id })));
   items.push(menuItem(T('تعديل الجروب', 'Edit group'), () => C.editGroup(g)));
   items.push(menuItem(T('حذف الجروب', 'Delete group'), () => C.deleteGroup(g), 'red'));
-  popover(anchor, h('div', null, items), { width: 210 });
+  popover(anchor, h('div', null, items), { width: 230 });
 }

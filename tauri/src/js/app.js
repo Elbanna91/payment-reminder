@@ -2,7 +2,8 @@
 import { D, T, L, Store, due, emptyData, newSub, newGroup, PAL, CURRENT_VERSION } from './core.js';
 import { h, icon, ibtn, link, toast, closeModal, modalOpen, checkBurst, toggleRow, btn, modal } from './ui.js';
 import { C } from './ctx.js';
-import { HomePage, GroupPage, EditPage, SettingsPage, HistoryPage, SearchPage, payDialog, confirmDialog, groupDialog, groupMenu } from './pages.js';
+import { HomePage, GroupPage, EditPage, SettingsPage, HistoryPage, SearchPage, payDialog, bulkPayDialog, confirmDialog, groupDialog, groupMenu } from './pages.js';
+import { exportDialog } from './export.js';
 import { loadData, saveData, listen, emit, native, isApp } from './backend.js';
 import { renderAlerts, ALERT_CSS } from './alertview.js';
 import * as Sound from './sound.js';
@@ -152,6 +153,23 @@ function onSearch() {
 function clearSearch() { if (searchInput && searchInput.value) { searchInput.value = ''; searchX.style.display = 'none'; } }
 C.focusSearch = () => { searchInput.focus(); searchInput.select(); };
 
+// ===================================================================== undo
+// Take a snapshot before a change; the toast's "Undo" button puts it back.
+const snapshot = () => JSON.stringify(Store.data);
+function undoToast(msg, snap) {
+  toast(msg, false, {
+    label: T('تراجع', 'Undo'), fn: () => {
+      Store.data = Store.normalize(JSON.parse(snap));
+      st.stack = st.stack.filter(p => !(p instanceof EditPage));
+      if (!st.stack.includes(st.current)) C.goHome();
+      st.alerts = st.alerts.filter(id => id === 'info:tray' || Store.data.Subs.some(s => s.Id === id && s.Active));
+      sendAlerts();
+      C.changed();
+      toast(T('اترجع زي ما كان ✓', 'Undone ✓'));
+    },
+  });
+}
+
 // ===================================================================== subscription & group actions
 C.addNew = gid => {
   native.showMain();
@@ -175,37 +193,59 @@ C.saveEdit = (s, isNew) => {
 C.deleteSub = s => confirmDialog(T('حذف "', 'Delete "') + s.Name + T('"؟', '"?'),
   T('الاشتراك هيتشال من القايمة. سجل المدفوعات القديم بتاعه هيفضل موجود.', 'The subscription will be removed. Its past payment history is kept.'),
   T('احذف', 'Delete'), true, () => {
+    const snap = snapshot();
     Store.data.Subs = Store.data.Subs.filter(x => x !== s);
     closeAlertFor(s.Id);
     st.stack = st.stack.filter(p => !(p instanceof EditPage && p.s === s));
     if (st.current instanceof EditPage && st.current.s === s) C.back(); else C.changed();
     C.changed();
-    toast(T('اتحذف "', 'Deleted "') + s.Name + '"');
+    undoToast(T('اتحذف "', 'Deleted "') + s.Name + '"', snap);
   });
 C.askPay = (s, origin) => payDialog(s, origin);
-C.markPaid = (s, paid, origin) => {
+function applyPaid(s, paid) {
   const next = D.nextAfterPay(s, paid);
   Store.data.History.push({ SubId: s.Id, Name: s.Name, Amount: s.Amount, Currency: s.Currency, DueDate: s.NextDue, PaidAt: D.str(paid), Auto: false });
-  const once = s.Recurrence === 'once';
-  if (once) s.Active = false; else s.NextDue = D.str(next);
+  if (s.Recurrence === 'once') s.Active = false; else s.NextDue = D.str(next);
   s.Fired = []; s.SnoozeUntil = null; s.LastOverdueNotice = null;
   closeAlertFor(s.Id);
-  closeModal();
-  C.save(); updateTray();
-  // celebrate on the button / row that was clicked, then refresh the lists
+  return next;
+}
+function celebrate(origins) {
   let delay = 0;
-  if (origin && origin.isConnected) {
+  for (const origin of origins) {
+    if (!origin || !origin.isConnected) continue;
     const r = origin.getBoundingClientRect();
     checkBurst(r.left + r.width / 2, r.top + r.height / 2);
     const row = origin.closest('[data-sub]');
     if (row) row.classList.add('paid-flash');
     delay = 750;
   }
-  setTimeout(() => C.refreshAll(), delay);
-  toast(once ? T('اتسجل الدفع ✓', 'Payment recorded ✓') : T('اتسجل الدفع ✓  الميعاد الجاي: ', 'Payment recorded ✓  Next due: ') + D.dayMonth(next));
+  return delay;
+}
+C.markPaid = (s, paid, origin) => {
+  const snap = snapshot();
+  const once = s.Recurrence === 'once';
+  const next = applyPaid(s, paid);
+  closeModal();
+  C.save(); updateTray();
+  // celebrate on the button / row that was clicked, then refresh the lists
+  setTimeout(() => C.refreshAll(), celebrate([origin]));
+  undoToast(once ? T('اتسجل الدفع ✓', 'Payment recorded ✓') : T('اتسجل الدفع ✓  الميعاد الجاي: ', 'Payment recorded ✓  Next due: ') + D.dayMonth(next), snap);
 };
+C.markPaidMany = (list, paid) => {
+  if (!list.length) return;
+  const snap = snapshot();
+  const rows = list.map(s => document.querySelector(`#main [data-sub="${CSS.escape(s.Id)}"] .btn.green`) || document.querySelector(`#main [data-sub="${CSS.escape(s.Id)}"]`));
+  for (const s of list) applyPaid(s, paid);
+  closeModal();
+  C.save(); updateTray();
+  setTimeout(() => C.refreshAll(), celebrate(rows.slice(0, 8)));
+  undoToast(T('اتسجل دفع ', 'Recorded ') + D.subsText(list.length) + ' ✓', snap);
+};
+C.payMany = (list, title) => bulkPayDialog(list, title);
 C.snooze = (s, until) => { s.SnoozeUntil = D.str(until); closeAlertFor(s.Id); C.changed(); };
 C.addGroup = pid => groupDialog(null, pid);
+C.exportExcel = pre => exportDialog(pre);
 C.editGroup = g => groupDialog(g, null);
 C.deleteGroup = g => {
   const kids = Store.kids(g.Id), ids = Store.idsDeep(g);
@@ -217,13 +257,14 @@ C.deleteGroup = g => {
   const text = !parts.length ? T('الجروب فاضي، هيتحذف على طول.', 'The group is empty and will be deleted right away.')
     : T('هيتحذف الجروب ومعاه ', 'This deletes the group along with ') + parts.join(T(' و', ' and ')) + T('. الحاجة دي مش هترجع تاني.', '. This cannot be undone.');
   confirmDialog(T('حذف "', 'Delete "') + g.Name + T('"؟', '"?'), text, T('احذف', 'Delete'), true, () => {
+    const snap = snapshot();
     for (const s of subs) closeAlertFor(s.Id);
     Store.data.Subs = Store.data.Subs.filter(s => !ids.includes(s.GroupId));
     Store.data.Groups = Store.data.Groups.filter(x => !ids.includes(x.Id));
     st.stack = st.stack.filter(p => !ids.includes(p.key) && !(p instanceof EditPage && ids.includes(p.s.GroupId)));
     if (!st.stack.includes(st.current)) C.goHome(); else C.changed();
     C.changed();
-    toast(T('اتحذف الجروب "', 'Deleted group "') + g.Name + '"');
+    undoToast(T('اتحذف الجروب "', 'Deleted group "') + g.Name + '"', snap);
   });
 };
 
@@ -297,7 +338,7 @@ function alertItem(id) {
   if (!s || !s.Active) return null;
   const now = new Date(), d = due(s), g = Store.groupOf(s);
   return {
-    id, auto: s.AutoRenew, color: D.statusColor(s, now).replace('var(--red)', '#F87171').replace('var(--orange)', '#FB923C').replace('var(--amber)', '#FBBF24').replace('var(--ok)', '#34D399').replace('var(--auto)', '#7DA2FF'),
+    id, auto: s.AutoRenew, color: ALERT_HEX(D.statusColor(s, now)),
     head: s.AutoRenew ? T('اشتراك هيتجدد', 'Renewing soon') : d <= now ? T('ميعاد دفع!', 'Payment due!') : T('ميعاد دفع قرّب', 'Payment coming up'),
     path: g ? Store.pathOf(g) : '', name: s.Name,
     line: D.money(s.Amount, s.Currency) + '   •   ' + D.pretty(d) + ' - ' + D.time12(d),
@@ -308,13 +349,31 @@ function alertItem(id) {
 function labels() {
   return {
     paid: T('تم الدفع', 'Paid'), ok: T('تمام', 'OK'), later: T('ذكّرني بعدين', 'Remind me later'), open: T('فتح البرنامج', 'Open app'), close: T('قفل', 'Close'),
-    remind: T('فكّرني:', 'Remind me:'),
+    closeAll: T('قفل الكل', 'Close all'), remind: T('فكّرني:', 'Remind me:'), remindAll: T('فكّرني بالكل:', 'Remind me of all:'),
     snooze: [[T('بعد 10 دقايق', 'In 10 min'), 10], [T('بعد ساعة', 'In 1 hour'), 60], [T('بعد 3 ساعات', 'In 3 hours'), 180], [T('بكرة 10 الصبح', 'Tomorrow 10 AM'), -1]],
   };
 }
+const GROUP_AT = 3;   // this many alerts or more are shown as one card
+const ALERT_HEX = c => c.replace('var(--red)', '#F87171').replace('var(--orange)', '#FB923C').replace('var(--amber)', '#FBBF24').replace('var(--ok)', '#34D399').replace('var(--auto)', '#7DA2FF');
+function groupItem(subItems) {
+  const now = new Date();
+  const subs = subItems.map(i => Store.data.Subs.find(x => x.Id === i.id)).filter(Boolean).sort((a, b) => due(a) - due(b));
+  const late = subs.filter(s => !s.AutoRenew && due(s) <= now).length;
+  const shown = subs.slice(0, 5);
+  return {
+    id: 'group', group: true,
+    color: late ? '#F87171' : ALERT_HEX(D.statusColor(subs[0], now)),
+    head: T('عندك ', 'You have ') + D.datesText(subs.length) + (late ? T(' — منهم ', ' — ') + late + T(' متأخر', ' overdue') : ''),
+    rows: shown.map(s => ({ id: s.Id, name: s.Name, money: D.money(s.Amount, s.Currency), status: s.AutoRenew ? D.renewText(due(s), now) : D.shortStatus(s, now), color: ALERT_HEX(D.statusColor(s, now)), auto: s.AutoRenew })),
+    more: subs.length > shown.length ? T('+ ', '+ ') + (subs.length - shown.length) + T(' كمان — افتح البرنامج عشان تشوفهم', ' more — open the app to see them') : '',
+    labels: labels(),
+  };
+}
 function sendAlerts() {
-  const items = st.alerts.map(alertItem).filter(Boolean);
+  let items = st.alerts.map(alertItem).filter(Boolean);
   st.alerts = items.map(i => i.id);
+  const subItems = items.filter(i => !i.info);
+  if (subItems.length >= GROUP_AT) items = [...items.filter(i => i.info), groupItem(subItems)];
   const payload = { items, lang: L.en ? 'en' : 'ar' };
   if (isApp) {
     if (items.length) native.alertsShow(220).then(() => emit('alerts:data', payload));
@@ -332,8 +391,21 @@ function closeAlertFor(id) {
   sendAlerts();
 }
 function onAlertAction(id, action, mins) {
-  const s = Store.data.Subs.find(x => x.Id === id);
   Sound.stop();
+  if (id === 'group') {
+    const ids = st.alerts.filter(x => x !== 'info:tray');
+    if (action === 'snooze') {
+      const now = new Date();
+      const until = mins < 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 10, 0) : D.addMinutes(now, mins);
+      for (const x of ids) { const s = Store.data.Subs.find(y => y.Id === x); if (s) s.SnoozeUntil = D.str(until); }
+    }
+    st.alerts = st.alerts.filter(x => !ids.includes(x));
+    sendAlerts();
+    if (action === 'open') { native.showMain(); C.goHome(); }
+    if (action === 'snooze') C.changed();
+    return;
+  }
+  const s = Store.data.Subs.find(x => x.Id === id);
   if (action === 'close' || !s) { closeAlertFor(id); return; }
   if (action === 'open') { closeAlertFor(id); native.showMain(); return; }
   if (action === 'paid') { closeAlertFor(id); native.showMain(); C.askPay(s, null); return; }

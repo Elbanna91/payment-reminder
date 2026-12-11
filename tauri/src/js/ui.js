@@ -271,12 +271,21 @@ document.addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- toast
 let toastBox = null;
-export function toast(msg, error = false) {
+// action: { label, fn } adds a button (e.g. Undo) and keeps the toast up longer
+export function toast(msg, error = false, action = null) {
   if (!toastBox) { toastBox = h('div.toasts'); document.body.append(toastBox); }
   toastBox.innerHTML = '';
-  const t = h('div.toast' + (error ? '.err' : ''), null, msg);
+  const t = h('div.toast' + (error ? '.err' : '') + (action ? '.has-act' : ''), null, h('span', null, msg));
+  let timer;
+  const hide = () => { clearTimeout(timer); t.classList.add('out'); setTimeout(() => t.remove(), 350); };
+  if (action) {
+    const b = h('button.toast-act', { type: 'button', onclick: () => { hide(); action.fn(); } }, action.label);
+    t.append(b);
+    t.addEventListener('pointerenter', () => clearTimeout(timer));
+    t.addEventListener('pointerleave', () => { timer = setTimeout(hide, 2500); });
+  }
   toastBox.append(t);
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 350); }, error ? 3600 : 2800);
+  timer = setTimeout(hide, action ? 7000 : error ? 3600 : 2800);
 }
 
 // ---------------------------------------------------------------- motion helpers

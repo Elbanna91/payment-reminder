@@ -35,7 +35,9 @@ export function emit(ev, payload) {
 const safe = p => p.catch(e => { console.warn(e); return null; });
 export const native = {
   pickOpen: (title, name, ext) => isApp ? safe(invoke('pick_open', { title, name, ext })) : Promise.resolve(null),
-  pickSave: (title, fileName) => isApp ? safe(invoke('pick_save', { title, fileName })) : Promise.resolve(null),
+  pickSave: (title, fileName, name, ext) => isApp ? safe(invoke('pick_save', { title, fileName, name, ext })) : Promise.resolve(null),
+  writeBytes: (path, data) => invoke('write_bytes', { path, data: Array.from(data) }),
+  openPath: path => isApp ? safe(invoke('open_path', { path })) : Promise.resolve(),
   readText: path => invoke('read_text', { path }),
   writeText: (path, content) => invoke('write_text', { path, content }),
   readBytes: path => invoke('read_bytes', { path }),

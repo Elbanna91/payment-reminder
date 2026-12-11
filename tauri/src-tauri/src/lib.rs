@@ -106,12 +106,21 @@ async fn pick_open(app: AppHandle, title: String, name: String, ext: Vec<String>
 }
 
 #[tauri::command]
-async fn pick_save(app: AppHandle, title: String, file_name: String) -> Option<String> {
+async fn pick_save(
+    app: AppHandle,
+    title: String,
+    file_name: String,
+    name: Option<String>,
+    ext: Option<Vec<String>>,
+) -> Option<String> {
+    let name = name.unwrap_or_else(|| "JSON".into());
+    let ext = ext.unwrap_or_else(|| vec!["json".into()]);
+    let exts: Vec<&str> = ext.iter().map(|s| s.as_str()).collect();
     app.dialog()
         .file()
         .set_title(title)
         .set_file_name(file_name)
-        .add_filter("JSON", &["json"])
+        .add_filter(name, &exts)
         .blocking_save_file()
         .and_then(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().to_string())
@@ -127,6 +136,16 @@ fn read_text(path: String) -> Result<String, String> {
 #[tauri::command]
 fn write_text(path: String, content: String) -> Result<(), String> {
     fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_bytes(path: String, data: Vec<u8>) -> Result<(), String> {
+    fs::write(&path, data).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_path(app: AppHandle, path: String) -> Result<(), String> {
+    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -275,6 +294,8 @@ pub fn run() {
             pick_save,
             read_text,
             write_text,
+            write_bytes,
+            open_path,
             read_bytes,
             open_dir,
             autostart_get,

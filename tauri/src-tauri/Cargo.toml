@@ -1,6 +1,6 @@
 [package]
 name = "payment-reminder"
-version = "4.0.1"
+version = "4.1.0"
 description = "Payment Reminder - مواعيد الدفع"
 edition = "2021"
 

@@ -12,7 +12,7 @@ export function renderAlerts(root, items, act) {
   }
   for (const it of items) {
     const old = root.querySelector(`[data-id="${CSS.escape(it.id)}"]:not(.bye)`);
-    const card = it.info ? infoCard(it, act) : alertCard(it, act);
+    const card = it.info ? infoCard(it, act) : it.group ? groupCard(it, act) : alertCard(it, act);
     if (old) { card.classList.add('still'); old.replaceWith(card); }
     else root.append(card);
   }
@@ -43,6 +43,36 @@ function alertCard(it, act) {
     h('div.al-name', null, it.name),
     h('div.al-line', null, it.line),
     h('div.al-status', null, it.status),
+    buttons);
+}
+
+// several alerts at once: one card with a short list instead of a pile of cards
+function groupCard(it, act) {
+  const L = it.labels;
+  const buttons = h('div.al-btns');
+  const main = () => {
+    buttons.innerHTML = '';
+    buttons.append(btn(L.open, 'primary small', () => act(it.id, 'open')), btn(L.later, 'ghost small', snooze), btn(L.closeAll, 'ghost small', () => act(it.id, 'close')));
+  };
+  const snooze = () => {
+    buttons.innerHTML = '';
+    buttons.append(h('span.al-muted', null, L.remindAll));
+    for (const [label, mins] of L.snooze) buttons.append(btn(label, 'ghost small', () => act(it.id, 'snooze', mins)));
+    buttons.classList.remove('in'); void buttons.offsetWidth; buttons.classList.add('in');
+  };
+  main();
+  const rows = h('div.al-rows', null, it.rows.map(r => h('div.al-row', { vars: { '--rc': r.color } },
+    h('i'),
+    h('div.al-rn', null, h('b', null, r.name), h('span', null, r.status)),
+    h('span.al-ra', null, r.money),
+    r.auto ? h('span') : btn(L.paid, 'green small', () => act(r.id, 'paid')))));
+  return h('div.al-card', { 'data-id': it.id, vars: { '--c': it.color } },
+    h('div.al-top', null,
+      h('div.al-bell', null, icon('bell', 16, 2)),
+      h('div.al-head', null, h('b', null, it.head)),
+      ibtn('close', L.close, () => act(it.id, 'close'), 14, 'sm')),
+    rows,
+    it.more ? h('div.al-more', null, it.more) : null,
     buttons);
 }
 
@@ -77,4 +107,14 @@ export const ALERT_CSS = `
 .al-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .al-btns.in { animation: fadeUp .35s var(--ease) both; }
 .al-muted { color: var(--muted); font-size: 13px; margin-inline-end: 2px; }
+.al-rows { margin: 12px 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.al-row { display: grid; grid-template-columns: 8px 1fr auto auto; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; }
+.al-row:hover { background: #ffffff08; }
+.al-row > i { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); }
+.al-rn { min-width: 0; display: flex; flex-direction: column; }
+.al-rn b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-rn span { font-size: 12px; color: var(--rc); }
+.al-ra { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.al-row .btn.small { padding: 5px 11px; font-size: 12.5px; }
+.al-more { color: var(--muted); font-size: 12.5px; margin: -4px 8px 12px; }
 `;
