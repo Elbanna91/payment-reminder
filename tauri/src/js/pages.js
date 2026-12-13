@@ -6,7 +6,7 @@ import { native, isApp } from './backend.js';
 import * as Sound from './sound.js';
 
 // ===================================================================== shared bits
-function header(pre, title, sub, ...actions) {
+export function header(pre, title, sub, ...actions) {
   return h('div.head', null,
     h('div.grow', null,
       pre ? h('div.h-pre', null, pre) : null,
@@ -20,7 +20,7 @@ function crumbs(current, parent) {
     parent ? [txt('›'), link(parent.Name, () => C.openGroup(parent.Id))] : null,
     txt('›'), txt(current));
 }
-const empty = text => h('div.empty', null, text);
+export const empty = text => h('div.empty', null, text);
 const section = text => h('div.section', null, text);
 
 function statusPill(s, now, cls = 'status') {
@@ -385,6 +385,16 @@ export class SettingsPage {
       if (v && v !== st.Lang) { st.Lang = v; C.save(); C.applyLanguage(); }
     }));
 
+    box(T('الشكل', 'Appearance'),
+      h('label.label', null, T('الألوان', 'Colors')),
+      pills([['dark', T('غامق', 'Dark')], ['light', T('فاتح', 'Light')], ['system', T('زي الويندوز', 'Match Windows')]], [st.Theme || 'dark'], false, v => {
+        if (v && v !== st.Theme) { st.Theme = v; C.save(); C.applyTheme(); }
+      }),
+      h('label.label', { style: { marginTop: '16px' } }, T('حجم الخط', 'Text size')),
+      h('div.row', { style: { flexWrap: 'wrap', gap: '10px' } },
+        pills(C.ZOOMS.map(z => [String(z), Math.round(z * 100) + '%']), [String(st.Zoom || 1)], false, v => { if (v) C.setZoom(+v); })),
+      h('div.dim', { style: { fontSize: '12.5px', marginTop: '10px' } }, T('أو استخدم Ctrl و + / − ، و Ctrl و 0 يرجّعه للطبيعي', 'Or use Ctrl and + / −, and Ctrl+0 to reset')));
+
     const sounds = Sound.SOUNDS();
     if (st.Sound && !Sound.isSynth(st.Sound)) sounds.unshift([st.Sound, st.Sound.split(/[\\/]/).pop() + T(' (ملف خاص)', ' (custom file)')]);
     const cur = st.Sound || 'synth:chime';
@@ -611,7 +621,7 @@ export function confirmDialog(title, text, okText, danger, act) {
   const ok = btn(okText, danger ? 'danger' : 'primary', () => { closeModal(); act(); });
   modal([
     h('h2', null, title),
-    h('div', { style: { marginTop: '10px', color: danger ? '#C9A3AE' : 'var(--muted)', fontSize: '14.5px', lineHeight: 1.6 } }, text),
+    h('div', { style: { marginTop: '10px', color: 'var(--muted)', fontSize: '14.5px', lineHeight: 1.6 } }, text),
     h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
   ], { width: 440, danger, defaultBtn: ok });
 }

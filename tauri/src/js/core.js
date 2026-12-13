@@ -298,7 +298,7 @@ export function newSub(o = {}) {
   }, o);
 }
 function newSettings() {
-  return { Sound: null, RepeatSound: true, AutoStart: false, InstallAsked: true, TrayHintShown: false, ShowTotals: true, Lang: null, HomeView: null };
+  return { Sound: null, RepeatSound: true, AutoStart: false, InstallAsked: true, TrayHintShown: false, ShowTotals: true, Lang: null, HomeView: null, Theme: 'dark', Zoom: 1 };
 }
 export function emptyData() { return { Version: 0, Groups: [], Subs: [], History: [], Settings: newSettings() }; }
 

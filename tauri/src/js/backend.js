@@ -50,5 +50,6 @@ export const native = {
   setTitle: title => { document.title = title; return isApp ? safe(invoke('set_title', { title })) : Promise.resolve(); },
   updateTray: (tooltip, open, add, exit) => isApp ? safe(invoke('update_tray', { tooltip, open, add, exit })) : Promise.resolve(),
   alertsShow: height => isApp ? safe(invoke('alerts_show', { height })) : Promise.resolve(),
+  setZoom: z => isApp ? safe(invoke('set_zoom', { zoom: z })) : Promise.resolve(),
   alertsHide: () => isApp ? safe(invoke('alerts_hide')) : Promise.resolve(),
 };

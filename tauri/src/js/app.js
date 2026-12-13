@@ -2,6 +2,7 @@
 import { D, T, L, Store, due, emptyData, newSub, newGroup, PAL, CURRENT_VERSION } from './core.js';
 import { h, icon, ibtn, link, toast, closeModal, modalOpen, checkBurst, toggleRow, btn, modal } from './ui.js';
 import { C } from './ctx.js';
+import { CalendarPage, SpendPage } from './views.js';
 import { HomePage, GroupPage, EditPage, SettingsPage, HistoryPage, SearchPage, payDialog, bulkPayDialog, confirmDialog, groupDialog, groupMenu } from './pages.js';
 import { exportDialog } from './export.js';
 import { loadData, saveData, listen, emit, native, isApp } from './backend.js';
@@ -62,7 +63,7 @@ C.refresh = (anim = false) => {
 C.refreshAll = () => { refreshSidebar(); C.refresh(false); };
 
 // ===================================================================== sidebar
-let searchInput, searchX, navHome, navHistory, navSettings, eyeBtn, tree;
+let searchInput, searchX, navHome, navCal, navSpend, navHistory, navSettings, eyeBtn, tree;
 function buildSidebar() {
   const side = $('#side');
   side.innerHTML = '';
@@ -77,6 +78,8 @@ function buildSidebar() {
     icon('eye', 14, 2), T('الإجمالي', 'Totals'));
   eyeBtn.style.padding = '4px 9px';
   tree = h('div.tree');
+  navCal = nav('calendar', T('التقويم', 'Calendar'), 'small', () => C.openSingle(new CalendarPage()));
+  navSpend = nav('chart', T('المصروفات', 'Spending'), 'small', () => C.openSingle(new SpendPage()));
   navHistory = nav('list', T('سجل المدفوعات', 'Payment history'), 'small', () => C.openSingle(new HistoryPage()));
   navSettings = nav('gear', T('الإعدادات', 'Settings'), 'small', () => C.openSingle(new SettingsPage()));
   side.append(
@@ -86,7 +89,7 @@ function buildSidebar() {
     h('div.groups-head', null, h('span.grow', null, T('الجروبات', 'Groups')), eyeBtn,
       ibtn('plus', T('جروب جديد', 'New group'), () => C.addGroup(null), 15, 'sm')),
     tree,
-    h('div.side-bottom', null, navHistory, navSettings));
+    h('div.side-bottom', null, navCal, navSpend, navHistory, navSettings));
   searchX.style.color = 'var(--muted2)';
 }
 function refreshSidebar() {
@@ -95,11 +98,13 @@ function refreshSidebar() {
   let key = p ? p.key : 'home';
   if (p instanceof EditPage) key = p.s.GroupId || '';
   navHome.classList.toggle('sel', key === 'home');
+  navCal.classList.toggle('sel', key === 'calendar');
+  navSpend.classList.toggle('sel', key === 'spend');
   navHistory.classList.toggle('sel', key === 'history');
   navSettings.classList.toggle('sel', key === 'settings');
   const totals = Store.data.Settings.ShowTotals;
   eyeBtn.style.background = totals ? 'var(--pill-on)' : '';
-  eyeBtn.style.color = totals ? '#C9D5FF' : 'var(--muted2)';
+  eyeBtn.style.color = totals ? 'var(--accent-text)' : 'var(--muted2)';
   const scroll = tree.scrollTop;
   tree.innerHTML = '';
   const tops = Store.tops();
@@ -266,6 +271,35 @@ C.deleteGroup = g => {
     C.changed();
     undoToast(T('اتحذف الجروب "', 'Deleted group "') + g.Name + '"', snap);
   });
+};
+
+// ===================================================================== theme + text size
+const lightMQ = window.matchMedia('(prefers-color-scheme: light)');
+C.applyTheme = () => {
+  const t = Store.data.Settings.Theme || 'dark';
+  const light = t === 'light' || (t === 'system' && lightMQ.matches);
+  document.documentElement.classList.toggle('light', light);
+  document.documentElement.style.colorScheme = light ? 'light' : 'dark';
+};
+lightMQ.addEventListener('change', () => { if (Store.data && Store.data.Settings.Theme === 'system') C.applyTheme(); });
+const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6];
+C.ZOOMS = ZOOMS;
+C.applyZoom = () => {
+  const z = Store.data.Settings.Zoom || 1;
+  if (isApp) native.setZoom(z); else document.documentElement.style.zoom = z;
+};
+C.setZoom = z => {
+  z = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], z));
+  if (z === (Store.data.Settings.Zoom || 1)) return;
+  Store.data.Settings.Zoom = z; C.save(); C.applyZoom();
+  toast(T('حجم الخط: ', 'Text size: ') + Math.round(z * 100) + '%');
+  if (st.current instanceof SettingsPage) C.refresh(false);
+};
+const stepZoom = dir => {
+  const z = Store.data.Settings.Zoom || 1;
+  const i = ZOOMS.findIndex(x => Math.abs(x - z) < 0.001);
+  const j = i < 0 ? ZOOMS.indexOf(1) : i + dir;
+  if (j >= 0 && j < ZOOMS.length) C.setZoom(ZOOMS[j]);
 };
 
 // ===================================================================== language
@@ -462,6 +496,8 @@ async function init() {
   if (s0.Lang !== 'ar' && s0.Lang !== 'en') s0.Lang = existed || (navigator.language || '').startsWith('ar') ? 'ar' : 'en';
   if (r.legacy) { s0.AutoStart = false; s0.TrayHintShown = false; }
   applyDir();
+  C.applyTheme();
+  C.applyZoom();
   if (!existed || r.legacy || oldVersion < CURRENT_VERSION) C.save();
   buildSidebar();
   C.goHome();
@@ -499,6 +535,9 @@ async function init() {
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !modalOpen()) { e.preventDefault(); C.focusSearch(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && !modalOpen()) { e.preventDefault(); C.addNew(null); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); stepZoom(1); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); stepZoom(-1); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); C.setZoom(1); }
   });
   document.addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault(); });
   window.PR = { C, Store, checkReminders, st };   // handy for debugging in the preview

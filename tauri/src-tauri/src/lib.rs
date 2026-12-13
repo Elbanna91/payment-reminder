@@ -18,7 +18,7 @@ use tauri_plugin_opener::OpenerExt;
 const TRAY_ID: &str = "tray";
 const ALERT_W: f64 = 480.0;
 #[cfg(windows)]
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-gpu";
 
 #[derive(Serialize)]
 struct Loaded {
@@ -271,9 +271,15 @@ async fn alerts_show(app: AppHandle, height: f64) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_zoom(window: tauri::WebviewWindow, zoom: f64) -> Result<(), String> {
+    window.set_zoom(zoom.clamp(0.5, 2.0)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn alerts_hide(app: AppHandle) {
+    // close it fully so its WebView memory is freed; alerts_show builds a new one when needed
     if let Some(w) = app.get_webview_window("alerts") {
-        let _ = w.hide();
+        let _ = w.destroy();
     }
 }
 
@@ -306,7 +312,8 @@ pub fn run() {
             set_title,
             update_tray,
             alerts_show,
-            alerts_hide
+            alerts_hide,
+            set_zoom
         ])
         .on_window_event(|window, event| {
             if window.label() == "main" {
