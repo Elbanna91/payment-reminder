@@ -2,7 +2,7 @@
 import { D, T, L, Store, hex, PAL } from './core.js';
 import { h, icon, btn, ibtn, pills, segmented, stagger } from './ui.js';
 import { C } from './ctx.js';
-import { header, empty, subCard } from './pages.js';
+import { header, empty, subCard, gtag } from './pages.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs, ...kids) => {
@@ -74,6 +74,7 @@ export class CalendarPage {
       ibtn('next', T('الشهر الجاي', 'Next month'), () => this.go(1), 16),
       btn(T('النهارده', 'Today'), 'ghost', () => { const n = new Date(); this.month = new Date(n.getFullYear(), n.getMonth(), 1); this.sel = D.dayKey(n); C.refresh(false); })));
 
+    body.append(h('div.legend', null, Store.tops().map(g => gtag(g))));
     // week starts on Saturday in Arabic, Sunday in English
     const first = L.en ? 0 : 6;
     const grid = h('div.mcal');
@@ -87,10 +88,10 @@ export class CalendarPage {
         { onclick: () => { this.sel = k; C.refresh(false); } },
         h('div.mcal-n', null, n));
       if (info) {
-        const items = [...info.due.map(x => ({ name: x.s.Name, color: Store.colorOf(Store.groupOf(x.s)), late: x.d < now && !x.s.AutoRenew })),
+        const items = [...info.due.map(x => ({ name: x.s.Name, path: Store.pathOf(Store.groupOf(x.s)), color: Store.colorOf(Store.groupOf(x.s)), late: x.d < now && !x.s.AutoRenew })),
           ...info.paid.map(p => ({ name: p.Name, paid: true }))];
-        items.slice(0, 3).forEach(it => cell.append(h('div.mcal-ev' + (it.paid ? '.paid' : '') + (it.late ? '.late' : ''), { title: it.name },
-          it.paid ? icon('check', 11, 3) : h('i', { style: { background: it.color } }), h('span', null, it.name))));
+        items.slice(0, 3).forEach(it => cell.append(h('div.mcal-ev' + (it.paid ? '.paid' : '') + (it.late ? '.late' : ''), { title: it.name + (it.path ? ' — ' + it.path : ''), vars: { '--gc': it.color || 'transparent' } },
+          it.paid ? icon('check', 13, 3) : null, h('span', { dir: 'auto' }, it.name))));
         if (items.length > 3) cell.append(h('div.mcal-more', null, T('+ ' + (items.length - 3) + ' كمان', '+ ' + (items.length - 3) + ' more')));
       }
       grid.append(cell);
@@ -100,7 +101,7 @@ export class CalendarPage {
     // the selected day
     const sd = D.parse(this.sel + ' 00:00') || from;
     const info = days.get(this.sel);
-    body.append(h('div.section', { style: { marginTop: '28px' } }, D.dayName(sd.getDay()) + ' ' + D.dayMonth(sd)));
+    body.append(h('div.section', { style: { marginTop: '28px' } }, D.dayMonth(sd)));
     if (!info) { body.append(empty(T('مفيش مواعيد في اليوم ده.', 'Nothing on this day.'))); return body; }
     const list = h('div.cards');
     const seen = new Set();
@@ -109,12 +110,12 @@ export class CalendarPage {
       const isNext = D.dayKey(D.parse(s.NextDue)) === this.sel;
       const c = isNext ? subCard(s, now, true, false)
         : h('div.card.sub.mcal-future', null, h('div.top', null,
-          h('div', null, h('div.name.ell', null, s.Name), h('div.dim', { style: { fontSize: '12.5px', marginTop: '4px' } }, Store.pathOf(Store.groupOf(s)) + ' • ' + T('دورة جاية', 'a later cycle'))),
+          h('div', null, h('div.name.ell', null, s.Name), h('div.chips', null, gtag(Store.groupOf(s)), h('span.dim', { style: { fontSize: '13.5px' } }, T('دورة جاية', 'a later cycle')))),
           h('div.money', null, h('b', null, D.money(s.Amount, s.Currency)), h('span.dim', null, D.time12(d)))));
       list.append(anim ? stagger(c, i, 40) : c);
     });
     info.paid.forEach(p => list.append(h('div.card.sub.mcal-paid', null, h('div.top', null,
-      h('div', null, h('div.name.ell', null, p.Name), h('div', { style: { fontSize: '12.5px', marginTop: '4px', color: 'var(--ok)' } }, T('اتدفع ✓', 'Paid ✓') + (p.Auto ? T(' (تلقائي)', ' (auto)') : ''))),
+      h('div', null, h('div.name.ell', null, p.Name), h('div', { style: { fontSize: '14.5px', marginTop: '4px', color: 'var(--ok)' } }, T('اتدفع ✓', 'Paid ✓') + (p.Auto ? T(' (تلقائي)', ' (auto)') : ''))),
       h('div.money', null, h('b', null, D.money(p.Amount, p.Currency)), h('span.dim', null, D.time12(D.parse(p.PaidAt))))))));
     body.append(list);
     return body;
@@ -185,7 +186,7 @@ export class SpendPage {
     const keyOf = r => { const id = r.g ? r.g.Id : ''; return keep.has(id) ? id : '*'; };
     if (order.length > 8) order = [...order.slice(0, 7), '*'];
     const gname = id => id === '*' ? T('باقي الجروبات', 'Other groups') : id === '' ? T('من غير جروب', 'No group') : (Store.g(id) || {}).Name || '?';
-    const gcolor = id => id === '*' || id === '' ? '#94A3B8' : hex((Store.g(id) || {}).ColorArgb || PAL[7]);
+    const gcolor = id => id === '*' || id === '' ? '#A9B5AE' : hex((Store.g(id) || {}).ColorArgb || PAL[7]);
 
     const cols = months.map(() => new Map());
     for (const r of rows) { const k = keyOf(r); cols[r.i].set(k, (cols[r.i].get(k) || 0) + r.amount); }

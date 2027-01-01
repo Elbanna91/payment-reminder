@@ -8,7 +8,9 @@ export const T = (ar, en) => (L.en ? en : ar);
 // ===================================================================== palette (ARGB ints, as stored by v3)
 export const PAL = [0xFF6C8CFF, 0xFF34D399, 0xFFA78BFA, 0xFFF472B6, 0xFFFB923C, 0xFF22D3EE, 0xFFFBBF24, 0xFF94A3B8].map(x => x | 0);
 const PAL_V2 = [0xFF2563EB, 0xFF16A34A, 0xFF7C3AED, 0xFFDB2777, 0xFFEA580C, 0xFF0D9488, 0xFFCA8A04, 0xFF475569].map(x => x | 0);
-export function hex(argb) { return '#' + ((argb >>> 0) & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); }
+// stored group colors stay as they were; on screen each one shows as its matching ticket-paper color
+const PAPER = { '6C8CFF': '5FA8E6', '34D399': '58C08A', 'A78BFA': 'B79AE8', 'F472B6': 'F08FB0', 'FB923C': 'F59A4C', '22D3EE': '4CC3C7', 'FBBF24': 'DCC75E', '94A3B8': 'A9B5AE' };
+export function hex(argb) { const c = ((argb >>> 0) & 0xFFFFFF).toString(16).padStart(6, '0').toUpperCase(); return '#' + (PAPER[c] || c); }
 
 export function uid() {
   try { return crypto.randomUUID().replace(/-/g, ''); }

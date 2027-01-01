@@ -33,6 +33,8 @@ function payBtn(s, small) {
   const b = btn(T('تم الدفع', 'Paid'), 'green' + (small ? ' small' : ''), () => C.askPay(s, b));
   return b;
 }
+// the group a subscription belongs to, in the group's own color
+export const gtag = g => g ? h('span.gtag', { dir: 'auto', title: Store.pathOf(g), vars: { '--gc': Store.colorOf(g) } }, Store.pathOf(g)) : null;
 function badge(d) { return h('div.badge', null, h('b', null, d.getDate()), h('small', null, D.monthShort(d.getMonth()))); }
 
 // full card used on group / search pages
@@ -40,13 +42,15 @@ export function subCard(s, now, showPath, anim) {
   const d = due(s);
   const color = D.statusColor(s, now);
   const g = Store.groupOf(s);
-  const card = h('div.card.lift.sub', { 'data-sub': s.Id });
+  const box = h('div.card.sub', { 'data-sub': s.Id, vars: { '--gc': Store.colorOf(g) } }, badge(d));
+  const card = h('div.sub-in');
+  box.append(card);
   const info = h('div', { style: { minWidth: 0 } },
     h('div.name.ell', null, s.Name),
     h('div.chips', null,
       h('span.chip', null, D.cycleName(s)),
       s.AutoRenew ? h('span.chip.auto', null, T('بيتجدد تلقائي', 'Auto-renews')) : null,
-      showPath && g ? h('span.dim', { style: { fontSize: '12px', marginInlineStart: '4px' } }, Store.pathOf(g)) : null),
+      gtag(g)),
     s.Notes ? h('div.notes.ell', { title: s.Notes }, s.Notes.split('\n')[0]) : null);
   const money = h('div.money', null, h('b', null, D.money(s.Amount, s.Currency)), h('span', { style: { color } }, D.shortStatus(s, now)));
   const acts = h('div.acts', null,
@@ -63,7 +67,7 @@ export function subCard(s, now, showPath, anim) {
     else { fill.style.transition = 'none'; fill.style.width = w; }
   }
   card.append(h('div.bottom', null, h('span', null, D.leftText(s, now)), h('span', null, T('الميعاد: ', 'Due: ') + D.dayMonth(d) + ' • ' + D.time12(d))));
-  return card;
+  return box;
 }
 
 // ===================================================================== Home
@@ -75,54 +79,56 @@ export class HomePage {
     const now = new Date();
     const subs = Store.active();
     const body = h('div.page-body');
-    const soon = subs.filter(s => due(s) <= D.addDays(now, 7)).length;
-    const title = soon === 0 ? T('أهلاً بيك، مفيش مواعيد الأسبوع ده', 'Welcome! Nothing due this week')
-      : T('أهلاً بيك، عندك ', 'Welcome! You have ') + D.datesText(soon) + T(' الأسبوع ده', ' this week');
-    body.append(header(D.pretty(now), title, null, btn(T('+ اشتراك جديد', '+ New subscription'), 'primary', () => C.addNew(null))));
+    const isLate = s => !s.AutoRenew && due(s) <= now;
+    const late = subs.filter(isLate).length;
+    const week = subs.filter(s => !isLate(s) && due(s) <= D.addDays(now, 7)).length;
+    const title = late && week ? late + T(' متأخر و', ' overdue, ') + week + T(' الأسبوع ده', ' due this week')
+      : late ? late + T(' متأخر، ومفيش جديد الأسبوع ده', ' overdue, nothing new this week')
+        : week ? D.datesText(week) + T(' الأسبوع ده', ' this week') : T('مفيش حاجة عليك الأسبوع ده', 'Nothing due this week');
+    body.append(header(D.pretty(now), title, null, btn(T('اشتراك جديد', 'New subscription'), 'primary', () => C.addNew(null), 'plus')));
 
-    const manual = subs.filter(s => !s.AutoRenew);
-    const week = manual.filter(s => due(s) > now && due(s) <= D.addDays(now, 7)).length;
-    const late = manual.filter(s => due(s) <= now).length;
-    const auto = subs.filter(s => s.AutoRenew).length;
-    const totals = D.totalsRaw(subs);
-    const stats = h('div.stats');
-    const stat = (label, value, color, sub, i) => {
-      const v = h('div.val', { style: { color } });
-      const c = h('div.card.lift.stat', { vars: { '--glow': color === 'var(--text)' ? 'var(--accent)' : color } }, h('div.label', null, label), v, h('div.sub.ell', null, sub));
-      if (Array.isArray(value)) {
-        v.classList.add('multi');
-        if (!value.length) v.textContent = '0';
-        value.forEach((t, k) => {
-          const line = h('div');
-          v.append(line);
-          if (anim) countUp(line, t.value, x => D.money(t.cur === BTC ? x : Math.round(x), t.cur), 1000 + k * 150);
-          else line.textContent = D.money(t.value, t.cur);
-        });
-      } else if (anim) countUp(v, value, x => String(Math.round(x)), 700);
-      else v.textContent = value;
-      if (anim) stagger(c, i, 70);
-      stats.append(c);
-    };
-    stat(T('الالتزامات الشهرية', 'Monthly commitments'), totals, 'var(--text)', T('تقريباً، لكل الاشتراكات المتكررة', 'Approx., for all recurring items'), 0);
-    stat(T('مستحق خلال أسبوع', 'Due within a week'), week, 'var(--amber)', week ? T('محتاج تدفعهم قريب', 'To pay soon') : T('مفيش حاجة قريبة', 'Nothing coming up'), 1);
-    stat(T('متأخر', 'Overdue'), late, late ? 'var(--red)' : 'var(--ok)', late ? T('عدّى ميعادهم ولسه متدفعوش', 'Past due and not paid yet') : T('كله متدفع في ميعاده', 'Everything is paid on time'), 2);
-    stat(T('بيتجدد تلقائي', 'Auto-renews'), auto, 'var(--auto)', T('مش محتاج تعمل حاجة', 'Nothing to do'), 3);
-    body.append(stats);
+    // monthly total ticket + a roll of the next 14 days (click a day to see only its tickets)
+    const total = h('div.total', null, h('div.label', null, T('بتدفع كل شهر تقريبًا', 'You pay about, each month')));
+    const sums = h('div'), totals = D.totalsRaw(subs);
+    if (!totals.length) sums.append(h('div.val', null, '0'));
+    totals.forEach((t, k) => {
+      const v = h('div.val'); sums.append(v);
+      const fmt = x => D.money(t.cur === BTC ? x : Math.round(x), t.cur);
+      if (anim) countUp(v, t.value, fmt, 700 + k * 120); else v.textContent = fmt(t.value);
+    });
+    total.append(sums);
+    const roll = h('div.roll');
+    const cell = (key, cls, label, ...kids) => roll.append(h('button' + cls + (this.pick === key ? '.on' : ''), {
+      type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(this.pick === key), onclick: () => { this.pick = this.pick === key ? null : key; C.refresh(false); },
+    }, kids));
+    cell('late', '.late' + (late ? '' : '.none'), T('المتأخر: ', 'Overdue: ') + late, h('b', null, late), h('small', null, T('متأخر', 'overdue')));
+    for (let n = 0; n < 14; n++) {
+      const day = D.addDays(D.dateOnly(now), n), k = D.dayKey(day);
+      const items = subs.filter(s => D.dayKey(due(s)) === k);
+      cell(k, n ? '' : '.today', D.dayMonth(day) + ': ' + D.subsText(items.length),
+        h('small', null, n ? D.dayShort(day.getDay()).replace(/^ال/, '') : T('اليوم', 'Today')), h('b', null, day.getDate()),
+        h('div.stack', null, items.length > 8 ? h('em', { dir: 'ltr' }, '+' + (items.length - 8)) : null, items.slice(0, 8).map(s => h('i', { style: { background: Store.colorOf(Store.groupOf(s)) } }))));
+    }
+    const hero = h('div.hero', null, total, roll);
+    body.append(anim ? stagger(hero, 0) : hero);
 
     const byGroup = Store.data.Settings.HomeView !== 'date';
     body.append(h('div.row', { style: { marginBottom: '14px' } },
-      h('div.section.grow', { style: { margin: 0 } }, T('اللي جاي قريب', 'Coming up')),
+      h('div.section.grow', { style: { margin: 0 } }, this.pick === 'late' ? T('المتأخر', 'Overdue') : this.pick ? D.dayMonth(D.parse(this.pick + ' 00:00')) : T('اللي جاي قريب', 'Coming up')),
+      this.pick ? link(T('رجّع الكل', 'Show all'), () => { this.pick = null; C.refresh(false); }) : null,
       subs.length ? segmented([['group', T('حسب الجروب', 'By group')], ['date', T('حسب التاريخ', 'By date')]], byGroup ? 'group' : 'date',
         v => { Store.data.Settings.HomeView = v; C.save(); C.refresh(true); }) : null));
 
     if (!subs.length) { body.append(stagger(empty(T('لسه مفيش اشتراكات. دوس "+ اشتراك جديد" وابدأ.', 'No subscriptions yet. Click "+ New subscription" to start.')), 0)); return body; }
     let i = 0;
+    const picked = this.pick === 'late' ? subs.filter(isLate) : this.pick ? subs.filter(s => D.dayKey(due(s)) === this.pick) : null;
+    if (picked && !picked.length) { body.append(empty(this.pick === 'late' ? T('مفيش حاجة متأخرة.', 'Nothing is overdue.') : T('مفيش مواعيد في اليوم ده.', 'Nothing on this day.'))); return body; }
     if (!byGroup) {
-      for (const s of [...subs].sort((a, b) => due(a) - due(b)).slice(0, 12)) body.append(anim ? stagger(this.dateRow(s, now), i++) : this.dateRow(s, now));
+      for (const s of [...(picked || subs)].sort((a, b) => due(a) - due(b)).slice(0, picked ? 99 : 12)) body.append(anim ? stagger(this.dateRow(s, now), i++) : this.dateRow(s, now));
       return body;
     }
     const horizon = D.addDays(D.dateOnly(now), 15);
-    const near = subs.filter(s => due(s) < horizon);
+    const near = picked || subs.filter(s => due(s) < horizon);
     if (!near.length) { body.append(empty(T('مفيش مواعيد في الأسبوعين الجايين.', 'Nothing due in the next two weeks.'))); return body; }
     const groups = new Map();
     for (const s of near) {
@@ -133,7 +139,7 @@ export class HomePage {
     }
     const list = [...groups.values()].map(x => (x.items.sort((a, b) => due(a) - due(b)), x)).sort((a, b) => due(a.items[0]) - due(b.items[0]));
     for (const g of list) body.append(anim ? stagger(this.groupBlock(g.top, g.items, now), i++, 80) : this.groupBlock(g.top, g.items, now));
-    body.append(h('div.dim', { style: { fontSize: '12.5px', margin: '2px 4px' } }, T('بيظهر هنا المتأخر واللي ميعاده خلال أسبوعين.', 'Showing overdue items and anything due in the next two weeks.')));
+    body.append(h('div.dim', { style: { fontSize: '14.5px', margin: '2px 4px' } }, T('بيظهر هنا المتأخر واللي ميعاده خلال أسبوعين.', 'Showing overdue items and anything due in the next two weeks.')));
     return body;
   }
 
@@ -148,9 +154,9 @@ export class HomePage {
     const head = h('div.gblock-head', null,
       h('div', { style: { display: 'grid', placeItems: 'center', color: 'var(--muted2)' } }, chev),
       h('div', { style: { minWidth: 0 } },
-        h('div.gblock-title', null, h('i.dot', { style: { background: color, width: '11px', height: '11px' } }), h('span.ell', null, top ? top.Name : T('بدون جروب', 'No group'))),
+        h('div.gblock-title', null, h('span.ell', null, top ? top.Name : T('بدون جروب', 'No group'))),
         h('div.gblock-sub.ell', null, D.subsText(items.length) + ' • ' + D.sumText(items))),
-      h('div.row', { style: { gap: 0 } }, late ? pill(late + ' ' + T('متأخر', 'overdue'), 'var(--red)') : null, soon ? pill(soon + ' ' + T('خلال 3 أيام', 'in 3 days'), 'var(--orange)') : null),
+      h('div.row.pills-mini', { style: { gap: 0 } }, late ? pill(late + ' ' + T('متأخر', 'overdue'), 'var(--red)') : null, soon ? pill(soon + ' ' + T('خلال 3 أيام', 'in 3 days'), 'var(--orange)') : null),
       h('div.row', { style: { marginInlineStart: '14px', gap: '16px' } },
         payable(items).length > 1 ? link(T('ادفع كذا مرة واحدة', 'Pay several'), () => C.payMany(items, (top ? top.Name : '') + T(' — اللي جاي قريب', ' — coming up'))) : null,
         link(T('فتح الجروب', 'Open group'), () => gid && C.openGroup(gid))));
@@ -188,15 +194,15 @@ export class HomePage {
       chev.classList.toggle('closed', close);
       coll.classList.toggle('closed', close);
     });
-    return h('div.card.gblock', { vars: { '--gc': color } }, head, coll);
+    return h('div.gblock', { vars: { '--gc': color } }, head, coll);
   }
 
   line(s, now) {
     const d = due(s);
     const meta = D.cycleName(s) + (s.AutoRenew ? ' • ' + T('بيتجدد تلقائي', 'Auto-renews') : '') + (s.Notes ? ' • ' + s.Notes.split('\n')[0] : '');
-    return h('div.line', { 'data-sub': s.Id, onclick: () => C.edit(s), title: T('تعديل', 'Edit') },
+    return h('div.line', { 'data-sub': s.Id, vars: { '--gc': Store.colorOf(Store.groupOf(s)) }, onclick: () => C.edit(s), title: T('تعديل', 'Edit') },
       badge(d),
-      h('div.info', null, h('div.name.ell', null, s.Name), h('div.meta.ell', null, meta)),
+      h('div.info', null, h('div.name-row', null, h('div.name.ell', { dir: 'auto' }, s.Name)), h('div.name-row', null, gtag(Store.groupOf(s)), h('div.meta.ell', null, meta))),
       h('div.amt', null, D.money(s.Amount, s.Currency)),
       statusPill(s, now),
       s.AutoRenew ? h('span') : payBtn(s, true));
@@ -204,10 +210,9 @@ export class HomePage {
 
   dateRow(s, now) {
     const d = due(s), g = Store.groupOf(s);
-    return h('div.card.lift.drow', { 'data-sub': s.Id, onclick: () => C.openGroup(s.GroupId) },
+    return h('div.card.drow', { 'data-sub': s.Id, vars: { '--gc': Store.colorOf(g) }, onclick: () => C.openGroup(s.GroupId) },
       badge(d),
-      h('div.info', null, h('div.name.ell', null, s.Name),
-        h('div.meta.ell', null, h('span', { style: { color: Store.colorOf(g) } }, '● '), Store.pathOf(g) + ' • ' + D.cycleName(s))),
+      h('div.info', null, h('div.name-row', null, h('div.name.ell', { dir: 'auto' }, s.Name)), h('div.name-row', null, gtag(g), h('div.meta.ell', null, D.cycleName(s)))),
       h('div.amt', null, D.money(s.Amount, s.Currency)),
       statusPill(s, now),
       !s.AutoRenew && d <= D.addDays(now, 7) ? payBtn(s, false) : h('span'));
@@ -230,7 +235,7 @@ export class GroupPage {
     const tot = D.totals(deep);
     if (tot.length) stats += ' • ' + tot.join(' + ') + T(' / شهرياً', ' / month');
     if (g.DefaultCycle === 'd28') stats += T(' • الجديد هنا كل 28 يوم', ' • new items: every 28 days');
-    body.append(h('div.row', { style: { marginBottom: '24px', gap: '14px' } },
+    body.append(h('div.row.ghead', { style: { marginBottom: '24px', gap: '14px' } },
       h('div.gtile', { style: { background: color }, vars: { '--gc': color } }),
       h('div.grow', null, h('div.h1', { style: { margin: 0, fontSize: '28px' } }, g.Name), h('div.h-sub', null, stats)),
       payable(deep).length > 1 ? btn(T('دفع مجمّع', 'Pay several'), 'ghost', () => C.payMany(g.ParentId ? Store.subsIn(g, false) : deep, Store.pathOf(g)), 'check') : null,
@@ -241,7 +246,7 @@ export class GroupPage {
     let i = 0;
     if (!g.ParentId) {
       const kids = Store.kids(g.Id);
-      if (kids.length) body.append(h('div.muted2', { style: { fontSize: '14px', fontWeight: 600, marginBottom: '10px' } }, T('الجروبات الفرعية', 'Sub-groups')));
+      if (kids.length) body.append(h('div.muted2', { style: { fontSize: '15px', fontWeight: 600, marginBottom: '10px' } }, T('الجروبات الفرعية', 'Sub-groups')));
       const tiles = h('div.tiles');
       for (const k of kids) {
         const ks = Store.subsIn(k, false), kt = D.totals(ks).join(' + ');
@@ -393,7 +398,7 @@ export class SettingsPage {
       h('label.label', { style: { marginTop: '16px' } }, T('حجم الخط', 'Text size')),
       h('div.row', { style: { flexWrap: 'wrap', gap: '10px' } },
         pills(C.ZOOMS.map(z => [String(z), Math.round(z * 100) + '%']), [String(st.Zoom || 1)], false, v => { if (v) C.setZoom(+v); })),
-      h('div.dim', { style: { fontSize: '12.5px', marginTop: '10px' } }, T('أو استخدم Ctrl و + / − ، و Ctrl و 0 يرجّعه للطبيعي', 'Or use Ctrl and + / −, and Ctrl+0 to reset')));
+      h('div.dim', { style: { fontSize: '14.5px', marginTop: '10px' } }, T('أو استخدم Ctrl و + / − ، و Ctrl و 0 يرجّعه للطبيعي', 'Or use Ctrl and + / −, and Ctrl+0 to reset')));
 
     const sounds = Sound.SOUNDS();
     if (st.Sound && !Sound.isSynth(st.Sound)) sounds.unshift([st.Sound, st.Sound.split(/[\\/]/).pop() + T(' (ملف خاص)', ' (custom file)')]);
@@ -423,9 +428,9 @@ export class SettingsPage {
         btn(T('نسخة احتياطية', 'Backup'), 'ghost', () => this.exportData(), 'download'),
         btn(T('استرجاع نسخة', 'Restore backup'), 'ghost', () => this.importData(), 'upload'),
         btn(T('تصدير Excel', 'Export to Excel'), 'ghost', () => C.exportExcel({}), 'download')),
-      h('div.dim', { style: { fontSize: '12.5px', marginTop: '12px', lineHeight: 1.6 } }, T('بياناتك متخزنة على جهازك بس، في: ', 'Your data is stored only on this computer, in: ') + Store.dir));
+      h('div.dim', { style: { fontSize: '14.5px', marginTop: '12px', lineHeight: 1.6 } }, T('بياناتك متخزنة على جهازك بس، في: ', 'Your data is stored only on this computer, in: ') + Store.dir));
 
-    body.append(h('div.dim', { style: { fontSize: '12.5px', margin: '6px 4px' } }, T('مواعيد الدفع — الإصدار ', 'Payment Reminder — version ') + VERSION));
+    body.append(h('div.dim', { style: { fontSize: '14.5px', margin: '6px 4px' } }, T('مواعيد الدفع — الإصدار ', 'Payment Reminder — version ') + VERSION));
     return body;
   }
   async exportData() {
@@ -457,10 +462,10 @@ function payRow(p) {
   const d = D.parse(p.DueDate), paid = D.parse(p.PaidAt);
   const sub = Store.data.Subs.find(x => x.Id === p.SubId), g = sub ? Store.groupOf(sub) : null;
   return h('div.htable', null, h('div.card.hrow', null,
-    h('div', { style: { minWidth: 0 } }, h('div.ell', { style: { fontWeight: 600, fontSize: '14.5px' } }, p.Name), g ? h('div.ell.dim', { style: { fontSize: '12px' } }, Store.pathOf(g)) : null),
-    h('span', { style: { fontWeight: 600, fontSize: '14.5px' } }, D.money(p.Amount, p.Currency)),
-    h('span.muted', { style: { fontSize: '13.5px' } }, d ? D.short(d) : ''),
-    p.Auto ? h('span', null, h('span.chip.auto', null, T('تجديد تلقائي', 'Auto-renewed'))) : h('span', { style: { color: 'var(--soft-text)', fontSize: '13.5px' } }, paid ? D.short(paid) : '')));
+    h('div', { style: { minWidth: 0 } }, h('div.name-row', null, h('div.ell', { style: { fontWeight: 600, fontSize: '15px' } }, p.Name), gtag(g))),
+    h('span', { style: { fontWeight: 600, fontSize: '15px' } }, D.money(p.Amount, p.Currency)),
+    h('span.muted', { style: { fontSize: '14.5px' } }, d ? D.short(d) : ''),
+    p.Auto ? h('span', null, h('span.chip.auto', null, T('تجديد تلقائي', 'Auto-renewed'))) : h('span', { style: { color: 'var(--soft-text)', fontSize: '14.5px' } }, paid ? D.short(paid) : '')));
 }
 export class HistoryPage {
   constructor() { this.key = 'history'; }
@@ -498,7 +503,7 @@ export class SearchPage {
     if (!total && !pays.length) { body.append(empty(T('مفيش حاجة بالاسم ده. جرّب كلمة تانية، أو جزء من الاسم، أو المبلغ.', 'Nothing matches. Try another word, part of a name, or an amount.'))); return body; }
     let i = 0;
     if (groups.length) {
-      body.append(h('div.muted2', { style: { fontSize: '14px', fontWeight: 600, marginBottom: '10px' } }, T('الجروبات', 'Groups')));
+      body.append(h('div.muted2', { style: { fontSize: '15px', fontWeight: 600, marginBottom: '10px' } }, T('الجروبات', 'Groups')));
       const tiles = h('div.tiles');
       for (const g of groups) {
         const gs = Store.subsIn(g, !g.ParentId), kt = D.totals(gs).join(' + ');
@@ -529,7 +534,7 @@ export function payDialog(s, origin) {
   const optToday = h('button.opt.on', { type: 'button' }, T('دفعت النهارده (', 'I paid today (') + D.dayMonth(today) + ')');
   const optOther = h('button.opt', { type: 'button' }, T('دفعت في يوم تاني ونسيت أسجّل', 'I paid on another day and forgot to record it'));
   const date = dateField(D.addDays(today, -1), today, () => upd());
-  const dateBox = h('div', { style: { display: 'none', marginBottom: '4px' } }, h('div.muted', { style: { fontSize: '13px', margin: '2px 0 8px' } }, T('دفعت يوم كام؟', 'Which day did you pay?')), date);
+  const dateBox = h('div', { style: { display: 'none', marginBottom: '4px' } }, h('div.muted', { style: { fontSize: '14.5px', margin: '2px 0 8px' } }, T('دفعت يوم كام؟', 'Which day did you pay?')), date);
   const info = h('div.infobox');
   const upd = () => {
     optToday.classList.toggle('on', !other); optOther.classList.toggle('on', other);
@@ -550,7 +555,7 @@ export function payDialog(s, origin) {
   ok.style.padding = '13px';
   modal([
     h('h2', null, T('تأكيد الدفع', 'Confirm payment')),
-    h('div.muted.ell', { style: { margin: '6px 0 18px', fontSize: '14px' } }, h('bdi', null, s.Name), ' • ', h('bdi', null, D.money(s.Amount, s.Currency))),
+    h('div.muted.ell', { style: { margin: '6px 0 18px', fontSize: '15px' } }, h('bdi', null, s.Name), ' • ', h('bdi', null, D.money(s.Amount, s.Currency))),
     optToday, optOther, dateBox, info,
     h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
   ], { width: 470, defaultBtn: ok });
@@ -605,11 +610,11 @@ export function bulkPayDialog(list, title) {
   optOther.onclick = () => { other = true; paint(); };
   modal([
     h('h2', null, T('دفع أكتر من اشتراك', 'Pay several at once')),
-    h('div.muted.ell', { style: { margin: '6px 0 14px', fontSize: '14px' } }, title),
+    h('div.muted.ell', { style: { margin: '6px 0 14px', fontSize: '15px' } }, title),
     h('div.bhead', null, count, allLink),
     box,
     optToday, optOther, dateBox,
-    h('div.dim', { style: { fontSize: '12.5px', margin: '2px 2px 4px', lineHeight: 1.6 } }, T('كل اشتراك هيتسجل في سجل المدفوعات، وميعاده الجاي هيتحسب لوحده.', 'Each one is saved in the payment history and its next due date is worked out.')),
+    h('div.dim', { style: { fontSize: '14.5px', margin: '2px 2px 4px', lineHeight: 1.6 } }, T('كل اشتراك هيتسجل في سجل المدفوعات، وميعاده الجاي هيتحسب لوحده.', 'Each one is saved in the payment history and its next due date is worked out.')),
     h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
   ], { width: 520, defaultBtn: ok });
   paint();
@@ -621,7 +626,7 @@ export function confirmDialog(title, text, okText, danger, act) {
   const ok = btn(okText, danger ? 'danger' : 'primary', () => { closeModal(); act(); });
   modal([
     h('h2', null, title),
-    h('div', { style: { marginTop: '10px', color: 'var(--muted)', fontSize: '14.5px', lineHeight: 1.6 } }, text),
+    h('div', { style: { marginTop: '10px', color: 'var(--muted)', fontSize: '15px', lineHeight: 1.6 } }, text),
     h('div.btns', null, ok, btn(T('إلغاء', 'Cancel'), 'ghost', () => closeModal())),
   ], { width: 440, danger, defaultBtn: ok });
 }
@@ -634,7 +639,7 @@ export function groupDialog(g, parentId) {
   const name = h('input.input', { value: isNew ? '' : g.Name, maxlength: 60 });
   let color = isNew ? PAL[Store.tops().length % PAL.length] : g.ColorArgb;
   const content = [h('h2', { style: { marginBottom: '18px' } }, title), h('label.label', null, T('الاسم', 'Name')), name,
-    h('div.dim', { style: { fontSize: '12.5px', marginTop: '6px' } }, kid ? T('مثلاً: حساب Hetzner، حساب Contabo', 'e.g. Hetzner account, Contabo account') : T('مثلاً: التليفون، السيرفرات، الاشتراكات', 'e.g. Phone, Servers, Subscriptions'))];
+    h('div.dim', { style: { fontSize: '14.5px', marginTop: '6px' } }, kid ? T('مثلاً: حساب Hetzner، حساب Contabo', 'e.g. Hetzner account, Contabo account') : T('مثلاً: التليفون، السيرفرات، الاشتراكات', 'e.g. Phone, Servers, Subscriptions'))];
   let cyc = null;
   if (!kid) {
     const sw = h('div.swatches');
@@ -645,7 +650,7 @@ export function groupDialog(g, parentId) {
     cyc = pills([['', T('شهرية', 'Monthly')], ['d28', T('كل 28 يوم (زي خطوط التليفون)', 'Every 28 days (like phone lines)')]], [isNew ? '' : (g.DefaultCycle || '')], false);
     content.push(h('label.label', { style: { marginTop: '18px' } }, T('اللون', 'Color')), sw,
       h('label.label', { style: { marginTop: '18px' } }, T('الاشتراكات الجديدة فيه بتبقى', 'New subscriptions here are')), cyc);
-  } else content.push(h('div.muted2', { style: { fontSize: '12.5px', marginTop: '14px' } }, T('الجروب الفرعي بياخد لون ونوع تجديد الجروب الأساسي.', 'A sub-group uses the main group\'s color and renewal type.')));
+  } else content.push(h('div.muted2', { style: { fontSize: '14.5px', marginTop: '14px' } }, T('الجروب الفرعي بياخد لون ونوع تجديد الجروب الأساسي.', 'A sub-group uses the main group\'s color and renewal type.')));
   const ok = btn(isNew ? T('إنشاء', 'Create') : T('حفظ', 'Save'), 'primary', () => {
     const n = name.value.trim();
     if (!n) { toast(T('اكتب اسم الجروب', 'Enter a group name'), true); return shake(name); }

@@ -304,13 +304,10 @@ export function countUp(el, to, fmt, ms = 900) {
 export function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); el.focus(); }
 
 // green check that bursts at a point (used when a payment is recorded)
+// the "paid" stamp that lands on a ticket
 export function checkBurst(x, y) {
-  const s = document.createElementNS(SVG, 'svg');
-  s.setAttribute('viewBox', '0 0 64 64'); s.setAttribute('class', 'check-burst');
-  s.style.left = x + 'px'; s.style.top = y + 'px';
-  s.innerHTML = '<circle cx="32" cy="32" r="18"/><path d="M 23,32 L 29.5,38.5 L 41,26"/>' +
-    [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<line class="spark" x1="32" y1="8" x2="32" y2="2" transform="rotate(${a} 32 32)"/>`).join('');
+  const s = h('div.stamp', { style: { left: x + 'px', top: y + 'px' } }, document.documentElement.lang === 'en' ? 'PAID' : 'مدفوع');
   document.body.append(s);
   setTimeout(() => s.classList.add('out'), 700);
-  setTimeout(() => s.remove(), 1300);
+  setTimeout(() => s.remove(), 1200);
 }

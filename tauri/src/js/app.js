@@ -2,6 +2,7 @@
 import { D, T, L, Store, due, emptyData, newSub, newGroup, PAL, CURRENT_VERSION } from './core.js';
 import { h, icon, ibtn, link, toast, closeModal, modalOpen, checkBurst, toggleRow, btn, modal } from './ui.js';
 import { C } from './ctx.js';
+import { logo } from './brand.js';
 import { CalendarPage, SpendPage } from './views.js';
 import { HomePage, GroupPage, EditPage, SettingsPage, HistoryPage, SearchPage, payDialog, bulkPayDialog, confirmDialog, groupDialog, groupMenu } from './pages.js';
 import { exportDialog } from './export.js';
@@ -83,7 +84,7 @@ function buildSidebar() {
   navHistory = nav('list', T('سجل المدفوعات', 'Payment history'), 'small', () => C.openSingle(new HistoryPage()));
   navSettings = nav('gear', T('الإعدادات', 'Settings'), 'small', () => C.openSingle(new SettingsPage()));
   side.append(
-    h('div.logo', null, h('div.mark', null, icon('clock', 20, 2.2)), h('span', null, T('مواعيد الدفع', 'Payment Reminder'))),
+    h('div.logo', null, logo(), h('span', null, T('مواعيد الدفع', 'Payment Reminder'))),
     navHome,
     h('div.search', null, icon('search', 16, 2.2, 'ic'), searchInput, searchX),
     h('div.groups-head', null, h('span.grow', null, T('الجروبات', 'Groups')), eyeBtn,
@@ -109,7 +110,7 @@ function refreshSidebar() {
   tree.innerHTML = '';
   const tops = Store.tops();
   for (const g of tops) tree.append(groupNode(g, key, totals));
-  if (!tops.length) tree.append(h('div.dim', { style: { fontSize: '13px', margin: '4px 12px' } }, T('مفيش جروبات. دوس + عشان تعمل أول جروب.', 'No groups. Click + to create your first group.')));
+  if (!tops.length) tree.append(h('div.dim', { style: { fontSize: '14.5px', margin: '4px 12px' } }, T('مفيش جروبات. دوس + عشان تعمل أول جروب.', 'No groups. Click + to create your first group.')));
   tree.scrollTop = scroll;
 }
 function groupNode(g, key, totals) {
@@ -374,7 +375,7 @@ function alertItem(id) {
   return {
     id, auto: s.AutoRenew, color: ALERT_HEX(D.statusColor(s, now)),
     head: s.AutoRenew ? T('اشتراك هيتجدد', 'Renewing soon') : d <= now ? T('ميعاد دفع!', 'Payment due!') : T('ميعاد دفع قرّب', 'Payment coming up'),
-    path: g ? Store.pathOf(g) : '', name: s.Name,
+    path: g ? Store.pathOf(g) : '', gc: Store.colorOf(g), name: s.Name,
     line: D.money(s.Amount, s.Currency) + '   •   ' + D.pretty(d) + ' - ' + D.time12(d),
     status: s.AutoRenew ? D.renewText(d, now) + T(' (تلقائي)', ' (auto)') : D.status(d, now),
     labels: labels(),
@@ -388,7 +389,7 @@ function labels() {
   };
 }
 const GROUP_AT = 3;   // this many alerts or more are shown as one card
-const ALERT_HEX = c => c.replace('var(--red)', '#F87171').replace('var(--orange)', '#FB923C').replace('var(--amber)', '#FBBF24').replace('var(--ok)', '#34D399').replace('var(--auto)', '#7DA2FF');
+const ALERT_HEX = c => c.replace('var(--red)', '#FF8A70').replace('var(--orange)', '#FFB057').replace('var(--amber)', '#FFD23F').replace('var(--ok)', '#6FD69A').replace('var(--auto)', '#8CCBF2');
 function groupItem(subItems) {
   const now = new Date();
   const subs = subItems.map(i => Store.data.Subs.find(x => x.Id === i.id)).filter(Boolean).sort((a, b) => due(a) - due(b));
@@ -396,9 +397,9 @@ function groupItem(subItems) {
   const shown = subs.slice(0, 5);
   return {
     id: 'group', group: true,
-    color: late ? '#F87171' : ALERT_HEX(D.statusColor(subs[0], now)),
+    color: late ? '#FF8A70' : ALERT_HEX(D.statusColor(subs[0], now)),
     head: T('عندك ', 'You have ') + D.datesText(subs.length) + (late ? T(' — منهم ', ' — ') + late + T(' متأخر', ' overdue') : ''),
-    rows: shown.map(s => ({ id: s.Id, name: s.Name, money: D.money(s.Amount, s.Currency), status: s.AutoRenew ? D.renewText(due(s), now) : D.shortStatus(s, now), color: ALERT_HEX(D.statusColor(s, now)), auto: s.AutoRenew })),
+    rows: shown.map(s => ({ id: s.Id, name: s.Name, path: Store.pathOf(Store.groupOf(s)), gc: Store.colorOf(Store.groupOf(s)), money: D.money(s.Amount, s.Currency), status: s.AutoRenew ? D.renewText(due(s), now) : D.shortStatus(s, now), color: ALERT_HEX(D.statusColor(s, now)), auto: s.AutoRenew })),
     more: subs.length > shown.length ? T('+ ', '+ ') + (subs.length - shown.length) + T(' كمان — افتح البرنامج عشان تشوفهم', ' more — open the app to see them') : '',
     labels: labels(),
   };
@@ -473,7 +474,7 @@ function legacyWelcome() {
   });
   modal([
     h('h2', null, T('أهلاً بيك في النسخة الجديدة 🎉', 'Welcome to the new version 🎉')),
-    h('div.muted', { style: { margin: '12px 0 16px', lineHeight: 1.7, fontSize: '14.5px' } },
+    h('div.muted', { style: { margin: '12px 0 16px', lineHeight: 1.7, fontSize: '15px' } },
       T('بياناتك اتنقلت من النسخة القديمة: ', 'Your data was moved from the old version: ') + D.subsText(Store.active().length) + ' • ' + Store.tops().length + T(' جروب.', ' groups.'),
       h('br'), h('br'),
       T('مهم: اقفل النسخة القديمة عشان التنبيهات متتكررش — كليك يمين على أيقونتها جنب الساعة ← خروج، وشيلها من البرامج لو مش هتحتاجها.', 'Important: close the old version so alerts don\'t repeat — right-click its icon next to the clock → Exit, and uninstall it if you no longer need it.')),

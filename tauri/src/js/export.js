@@ -173,8 +173,8 @@ export function exportDialog(pre = {}) {
   const fromF = dateField(from, today, v => { from = v; upd(); });
   const toF = dateField(to, today, v => { to = v; upd(); });
   const range = h('div', { style: { display: 'none', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '10px' } },
-    h('div', null, h('div.dim', { style: { fontSize: '12.5px', marginBottom: '6px' } }, T('من', 'From')), fromF),
-    h('div', null, h('div.dim', { style: { fontSize: '12.5px', marginBottom: '6px' } }, T('لحد', 'To')), toF));
+    h('div', null, h('div.dim', { style: { fontSize: '14.5px', marginBottom: '6px' } }, T('من', 'From')), fromF),
+    h('div', null, h('div.dim', { style: { fontSize: '14.5px', marginBottom: '6px' } }, T('لحد', 'To')), toF));
 
   const layout = pills([['one', T('متجمّع في جدول واحد', 'All in one table')], ['split', T('كل جروب في شيت لوحده', 'One sheet per group')]], ['one'], false, () => upd());
   const layoutBox = h('div', null, h('label.label', { style: { marginTop: '18px' } }, T('شكل المدفوعات', 'Payments layout')), layout);
@@ -243,7 +243,7 @@ export function exportDialog(pre = {}) {
 
   modal([
     h('h2', null, T('تصدير Excel', 'Export to Excel')),
-    h('div.muted', { style: { fontSize: '13.5px', margin: '6px 0 18px' } }, T('ملف فيه شرح مصاريفك: ملخص، والمدفوعات، والاشتراكات.', 'A file explaining your spending: summary, payments and subscriptions.')),
+    h('div.muted', { style: { fontSize: '14.5px', margin: '6px 0 18px' } }, T('ملف فيه شرح مصاريفك: ملخص، والمدفوعات، والاشتراكات.', 'A file explaining your spending: summary, payments and subscriptions.')),
     h('label.label', null, T('عايز تصدّر إيه؟', 'What to export?')), scopeSel, subWrap,
     h('label.label', { style: { marginTop: '18px' } }, T('الفترة', 'Period')), period, range,
     layoutBox,
